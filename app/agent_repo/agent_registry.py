@@ -9,7 +9,7 @@ To add a new agent:
 from google.adk.agents import LlmAgent
 
 from app.agent_repo.greeting_agent import greeting_agent
-from app.agent_repo.zummaryzer_agent import zummaryzer_agent
+from app.agent_repo.summaryzer_agent import zummaryzer_agent
 
 
 AGENT_REGISTRY: dict[str, dict] = {

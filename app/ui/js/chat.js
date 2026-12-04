@@ -40,6 +40,7 @@ let selectedAgentId = null;
 let agents = [];
 let pendingFiles = [];  // { name, size, base64, mime }
 let fileReadInProgress = false;
+let fileReadGeneration = 0;
 let isFirstConnect = true;
 let reconnectAttempts = 0;
 let pendingAgentSwitch = false;  // true when the user explicitly requested a switch
@@ -85,7 +86,10 @@ function renderAgentList() {
 }
 
 function highlightAgent(agentId) {
-  if (selectedAgentId !== agentId) clearPendingFiles();
+  if (selectedAgentId !== agentId) {
+    fileReadGeneration++;
+    clearPendingFiles();
+  }
   selectedAgentId = agentId;
   for (const li of agentListEl.children) {
     li.classList.toggle("active", li.dataset.agentId === agentId);
@@ -560,10 +564,11 @@ fileInput.addEventListener("change", function () {
     return;
   }
   var reader = new FileReader();
+  var generation = ++fileReadGeneration;
   fileReadInProgress = true;
   uploadBtn.disabled = true;
   reader.onload = function () {
-    if (selectedAgentId !== "zummaryzer_agent") return;
+    if (selectedAgentId !== "zummaryzer_agent" || generation !== fileReadGeneration) return;
     pendingFiles = [{
       name: file.name,
       size: file.size,

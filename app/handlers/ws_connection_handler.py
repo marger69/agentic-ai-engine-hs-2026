@@ -1,5 +1,6 @@
 """WebSocket connection handler – manages the lifecycle of chat connections."""
 
+import asyncio
 import base64
 import json
 
@@ -7,7 +8,7 @@ import structlog
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.config import DEFAULT_AGENT_ID
-from app.agent_repo.zummaryzer_agent.documents import MAX_TEXT_CHARS, extract_document
+from app.agent_repo.summaryzer_agent.documents import MAX_TEXT_CHARS, extract_document
 from app.handlers.agent_team_handler import AgentTeamHandler
 from app.handlers.session_handler import session_handler
 
@@ -146,7 +147,7 @@ class WebSocketConnectionHandler:
             try:
                 if len(user_message) > MAX_TEXT_CHARS:
                     raise ValueError("Text exceeds 200,000 characters.")
-                file_parts = extract_document(raw_files) if raw_files else []
+                file_parts = await asyncio.to_thread(extract_document, raw_files) if raw_files else []
             except ValueError as e:
                 await ws.send_json({"type": "error", "author": "system", "content": str(e)})
                 return
