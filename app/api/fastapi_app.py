@@ -9,6 +9,7 @@ from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.agent_router import agent_router
+from app.api.v1.weather_risk_router import weather_risk_router
 from app.api.v1.ws_router import ws_router
 from app.telemetry import configure_telemetry
 
@@ -44,6 +45,7 @@ def create_app() -> FastAPI:
     # ── Agent listing router (GET /api/v1/agents) ────────────────────────
     
     app.include_router(agent_router)
+    app.include_router(weather_risk_router)
 
     # ── WebSocket chat router ──────────────────────────────────────────────
 

@@ -60,6 +60,10 @@ cover/
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
+weather_risk.sqlite3
+weather_risk.sqlite3-journal
+weather_risk.sqlite3-wal
+weather_risk.sqlite3-shm
 
 # Flask stuff:
 instance/

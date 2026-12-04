@@ -1,9 +1,19 @@
 """Agent for concise summaries of user-provided text and documents."""
 
+import os
+from pathlib import Path
+import sys
+
 from google.adk.agents import LlmAgent
 from google.adk.tools import google_search, url_context
 from google.adk.tools.agent_tool import AgentTool
 from google.adk.tools.load_web_page import load_web_page
+from google.adk.tools.mcp_tool.mcp_session_manager import (
+    StdioConnectionParams,
+    StreamableHTTPConnectionParams,
+)
+from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
+from mcp import StdioServerParameters
 
 from app import config
 from app.agent_repo.summaryzer_agent.prompt import SUMMARYZER_INSTRUCTION
@@ -30,6 +40,31 @@ url_context_agent = LlmAgent(
     tools=[url_context],
 )
 
+weather_server_url = os.getenv("WEATHER_MCP_URL")
+weather_connection = (
+    StreamableHTTPConnectionParams(url=weather_server_url)
+    if weather_server_url
+    else StdioConnectionParams(
+        server_params=StdioServerParameters(
+            command=sys.executable,
+            args=[str(Path(__file__).resolve().parents[2] / "weather_mcp" / "server.py")],
+        ),
+        timeout=15,
+    )
+)
+
+weather_agent = LlmAgent(
+    name="swiss_weather_agent",
+    model=config.DEFAULT_LLM_MODEL,
+    description="Get current weather for a Swiss place using the weather MCP server.",
+    instruction=(
+        "Use get_current_swiss_weather for the requested Swiss place. Return the tool's "
+        "values, units, timestamp, location, source URL and modelled-data qualification. "
+        "If the tool reports an error, report it without inventing weather information."
+    ),
+    tools=[McpToolset(connection_params=weather_connection, tool_filter=["get_current_swiss_weather"])],
+)
+
 summaryzer_agent = LlmAgent(
     # The name doubles as the agent ID used by the registry and handlers.
     name="summaryzer_agent",
@@ -39,6 +74,7 @@ summaryzer_agent = LlmAgent(
     tools=[
         AgentTool(agent=google_search_agent, propagate_grounding_metadata=True),
         AgentTool(agent=url_context_agent),
+        AgentTool(agent=weather_agent),
         load_web_page,
     ],
 )

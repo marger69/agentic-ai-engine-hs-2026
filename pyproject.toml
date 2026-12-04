@@ -11,7 +11,8 @@ license = {text = "MIT"}
 
 dependencies = [
     "google-auth>=2.50.0",
-    "google-adk[otel]>=2.14.1",
+    "google-adk[mcp,otel]>=2.14.1",
+    "mcp>=1.24,<2",
     "google-cloud-agentplatform[agent-engines]>=2.9.0,<3",
     "google-cloud-storage>=3.10.1",
     "google-genai>=2.34.0,<3",
@@ -22,6 +23,7 @@ dependencies = [
     "python-dotenv>=1.0.1",
     "requests>=2.32.0",
     "httpx>=0.28.0",
+    "tzdata>=2024.1",
     "beautifulsoup4>=4.12",
     "lxml>=5.3",
     "structlog>=25.0.0",

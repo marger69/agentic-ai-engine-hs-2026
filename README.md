@@ -244,6 +244,391 @@ are not saved as artifacts, and this agent's conversation is kept only in the
 server's memory for the lifetime of the WebSocket connection, including on
 Cloud Run. Disconnecting or starting a new session discards the conversation.
 
+### Swiss weather MCP server
+
+The Summarizer can also answer questions about current weather in Swiss places.
+The path is: user -> Summarizer -> weather specialist -> MCP tool
+`get_current_swiss_weather` -> Open-Meteo geocoding and forecast APIs -> agent.
+The tool returns structured JSON with the resolved location, time zone, values,
+units, weather description, and source; invalid or ambiguous places and API
+failures produce explicit errors. Current conditions are **model estimates**,
+not weather-station observations.
+
+[Open-Meteo](https://open-meteo.com/en/docs) was chosen because it includes
+Swiss locations and weather models and needs no API key for non-commercial
+use, unlike services that require account credentials. Its
+[free-use terms](https://open-meteo.com/en/terms) limit usage to 600 calls per
+minute, 5,000 per hour, and 10,000 per day and require attribution under
+[CC BY 4.0](https://open-meteo.com/en/licence). The server uses the free
+non-commercial endpoints; commercial use requires a different arrangement.
+The agent/model may have separate charges.
+
+Install the project's dependencies as described in section 4 (`uv sync`).
+The MCP SDK and HTTP client are included. No weather API environment variables
+or secrets are required. The existing Gemini credentials and network access
+are still required for the agent.
+
+By default the agent automatically starts the MCP server as a separate STDIO
+process when a weather question needs it. No separate server startup is needed,
+either locally or in the existing Cloud Run application image. To use an
+already-running HTTP MCP server instead, set `WEATHER_MCP_URL` before starting
+the application, for example in PowerShell:
+
+```powershell
+$env:WEATHER_MCP_URL = "http://127.0.0.1:8081/mcp"
+& .\.venv\Scripts\python.exe -m uvicorn agentic_ai_main:app --reload --port 8000
+```
+
+In another PowerShell terminal, start the HTTP MCP server without Docker:
+
+```powershell
+$env:PORT = "8081"
+& .\.venv\Scripts\python.exe app\weather_mcp\server.py --transport streamable-http
+```
+
+Or build and run the standalone MCP container from the repository root:
+
+```powershell
+docker build -f app\weather_mcp\Dockerfile -t swiss-weather-mcp .
+docker run --rm -p 127.0.0.1:8081:8080 swiss-weather-mcp
+```
+
+The HTTP server listens on `PORT` (default `8080`) and exposes the stateless
+MCP endpoint `/mcp`; `8081` above is the host port. `MCP_HOST` defaults to
+`127.0.0.1` locally and is set to `0.0.0.0` inside the container. Stop the
+server with Ctrl+C. The HTTP server has **no authentication**: bind Docker to
+loopback as above, and do not
+expose it publicly. For remote deployment use a private, authenticated,
+TLS-protected gateway and configure an accessible trusted endpoint. The
+automatic STDIO mode avoids exposing a separate service on Cloud Run.
+
+Select **Summarizer** in the application and try:
+
+- `Wie ist das aktuelle Wetter in Bern? Fasse die wichtigsten Informationen kurz zusammen.`
+- `Wie ist das aktuelle Wetter in Xyzortunbekannt123?` (expected: place not found)
+- `Fasse diesen Text zusammen: Heute war es sonnig.` (no weather lookup needed)
+
+Run the automated tests with:
+
+```powershell
+& .\.venv\Scripts\python.exe -m pytest tests\test_weather_mcp.py tests\test_summaryzer_agent.py --no-cov
+```
+
+These tests mock Open-Meteo responses for success and failures, exercise MCP
+tool discovery over STDIO and check agent delegation with a mocked model.
+The example queries above additionally test the real model and weather API;
+they require working Gemini billing and Internet access.
+
+### Weather Risk Intelligence Team (demonstrator)
+
+Status legend used in this section and in `FHNW_SYSTEM_EXPLANATION.md`:
+**IMPLEMENTED** (code and tests exist), **PROTOTYPE / SIMULATED** (works, but
+with simulated data or illustrative rules), **PLANNED** (not implemented).
+
+#### Purpose and use case
+
+The team answers a question that is larger than "How is the weather?": *which
+potentially insurance-relevant effects could the weather situation have, and
+which reactions could make sense?* Example: *"Analyse the current weather
+situation with respect to possible insurance-relevant weather risks"* for
+Bern. The output contains weather events, hypothetical impacts, data quality,
+confidence, unknowns and a workflow/audit record. It never states that a loss
+will occur.
+
+This is **not a production decision system**, an official warning, or an
+insurance assessment. Real data are modelled (not measured), simulated data
+are labelled `SIMULATED DATA`, and generated text is not fact-checked. No
+customer communication or any other external action is executed, not even
+after an approval. Weather risk and insurance risk are separate concepts: the
+insurance risk is always `UNKNOWN` because no exposure, contract or claims data
+exist.
+
+The Summarizer, the weather MCP server and the original
+`POST /api/v1/weather-risk` demo are unchanged. A didactic explanation for a
+class discussion (architecture and workflow diagrams, failure scenarios,
+critical reflection) is in [FHNW_SYSTEM_EXPLANATION.md](FHNW_SYSTEM_EXPLANATION.md).
+
+#### Architecture — IMPLEMENTED
+
+Principle: **code controls the workflow, AI agents perform specialised
+reasoning.** Everything about order, routing, parallelism, retries, timeouts,
+quality gates, validation and the human gate is ordinary Python.
+
+```
+Browser dashboard (app/ui/weather_risk.html)
+  -> FastAPI router (app/api/v1/weather_risk_router.py): optional token check, persistence
+    -> workflow engine (app/weather_risk/team.py): nodes, stages, gates, retry, timeout
+         |- WeatherProvider (provider.py): MCP/Open-Meteo or simulated.py
+         |- rule-based events and thresholds (events.py), routing rules (routing.py)
+         |- optional ML model (ml.py)
+         |- 8 AI agents via ADK (agents.py) with validated outputs (outputs.py, gates.py)
+         '- state + audit (state.py) -> SQLite or Cloud Storage (storage.py)
+```
+
+| Module (`app/weather_risk/`) | Responsibility |
+|---|---|
+| `team.py` | The programmatic workflow (`analyze_team`), human decisions |
+| `routing.py` | Central, replaceable routing rules (`DEFAULT_RULES`), topic bundling, approval rule |
+| `gates.py` | Quality gates (`PASS/FAIL/RETRY/HUMAN_REVIEW`), data quality, semantic output checks |
+| `events.py` | Rule-based event detection and thresholds |
+| `outputs.py` | Structured agent outputs with guards |
+| `agents.py` | Agent roles/instructions and the minimal input per agent |
+| `state.py` | `WeatherRiskWorkflowState`, node records, audit events, error taxonomy |
+| `provider.py`, `simulated.py` | `WeatherProvider` interface, MCP provider, simulated provider |
+| `ml.py` | Optional `WeatherRiskModel` adapter |
+| `settings.py` | Environment-based configuration |
+| `storage.py`, `observability.py` | Persistence with optimistic concurrency; structured logging |
+| `workflow.py` | Original single-pass demo (kept) and shared weather models |
+
+#### Agents — IMPLEMENTED
+
+| Agent | Output model | Needs AI because |
+|---|---|---|
+| Weather Data Analyst | `WeatherAnalysisResult` | interprets parameters and data quality in context |
+| Severe Weather Risk Agent | `WeatherRiskResult` | explains the rule-based levels; cannot change them |
+| Insurance Impact Agent | `InsuranceImpactResult` | translates events into hypothetical, topic-bound impacts |
+| Claims Impact Agent | `ClaimsImpactResult` | reasons about claims-handling relevance; volume is always `UNKNOWN` |
+| Prevention & Customer Support Agent | `PreventionResult` | proportionate, general proposals for humans |
+| Risk & Governance Agent | `GovernanceResult` | independent review of data, privacy, oversight |
+| Devil's Advocate | `DevilsAdvocateResult` | critical counter-check with a verdict |
+| Weather Orchestrator | `OrchestratorResult` | synthesis, contradictions, uncertainties (no control flow) |
+
+Agents are ADK `LlmAgent`s with `output_schema`. They receive only the facts
+their task needs (`build_payload`), contain no tools and cannot write the
+state. Validation, thresholds, routing and retries are code, not AI.
+
+#### Programmatic workflow — IMPLEMENTED
+
+Nodes (shown in the dashboard with `PENDING/RUNNING/COMPLETED/WAITING/SKIPPED/FAILED`):
+
+1. `input_validation` → 2. `fetch_weather` (current + 24 h forecast, bounded
+   retry, timeout) → 3. `data_quality_gate` → 4. `ml_assessment` (optional) →
+5. `risk_assessment` (code: events and levels) → 6. `risk_router` →
+7. stage *analysis* (parallel: Weather Data Analyst, Severe Weather Risk
+   Agent) + `risk_quality_gate` → 8. stage *impact* (**fan-out**, parallel:
+   Insurance, Claims, Prevention) + `fan_in` → 9. `governance_review` →
+   10. `devils_advocate` → `governance_gate` → 11. `orchestrator_summary` →
+12. `quality_gate` → 13. `human_gate`.
+
+Default routing (`routing.DEFAULT_RULES`, highest known event level):
+
+| Level | Agents (LLM calls) | Result |
+|---|---|---|
+| `LOW`, `UNKNOWN` | Weather Data Analyst (1) | information result |
+| `MODERATE` | + Severe Weather Risk, Insurance, Prevention, Orchestrator (5) | analysis, no approval |
+| `HIGH`, `SEVERE` | + Claims, Governance, Devil's Advocate (8) | full review, human approval |
+
+Further rules, all in code:
+
+- **Dynamic branching and bundling:** each event maps to analysis topics
+  (e.g. `STORM` → `building_impact`, `infrastructure_impact`; `FROST` →
+  `building_impact`, `personal_and_operational_impact`; `HAIL`/`HEAVY_RAIN`
+  are mapped for future detectors). Topics of several simultaneous events are
+  unified, so a shared topic is analysed once. The Insurance agent must cover
+  exactly the planned topics and may only use matching asset classes.
+- **Escalation:** the human approval gate is set for `SEVERE` and for `HIGH`
+  while `WEATHER_RISK_RECOMMENDATIONS_AFFECT_CUSTOMERS=true` (default). AI
+  findings can only *add* a human review (`governance_gate`), never remove one.
+- **Gates:** data quality (`PASS`/`FAIL`), risk quality (semantic checks with
+  `RETRY`/`FAIL`), governance (`PASS`/`HUMAN_REVIEW`), final quality
+  (`PASS`/`FAIL`).
+- **Semantic output checks:** an agent output that repeats a different risk
+  level, exceeds the data-quality confidence cap, understates escalation,
+  leaves the planned topics, reports a different ML label, claims a claims
+  volume or contains invented currency amounts or percentages is rejected,
+  retried, and never stored. A guard also rejects calling modelled/simulated
+  data "measured" (heuristic, not proof of correctness).
+- **Retry, timeouts, fallback:** at most `max_retries` retries per call, a
+  timeout per attempt and a workflow timeout. Required agents that still fail
+  stop the workflow (`FAILED`); the Weather Data Analyst and the Orchestrator
+  have a defined fallback (code-generated summary, shown as such).
+- **Error taxonomy:** `PROVIDER_UNAVAILABLE`, `PLACE_NOT_RESOLVED`,
+  `INVALID_WEATHER_DATA`, `LLM_UNAVAILABLE`, `AGENT_TIMEOUT`,
+  `INVALID_AGENT_OUTPUT`, `ML_MODEL_FAILURE`, `WORKFLOW_TIMEOUT`,
+  `INVALID_INPUT`, `INTERNAL_ERROR`, stored in the state.
+- **Human approval:** `WAITING_FOR_HUMAN_APPROVAL` → `APPROVE`, `REJECT` or
+  `REQUEST_REANALYSIS`. Decisions are persisted, final and version-checked.
+  A reanalysis starts a linked workflow, once. Automation level 2 (AI proposes,
+  a human decides) is the default; 0 and 1 reduce the agents; level 3
+  (autonomous actions) is intentionally **not implemented** and rejected.
+
+Uncertainty vocabulary: every statement is a `FACT`, `ASSUMPTION`,
+`INFERENCE`, `UNKNOWN` or `SIMULATED`. Code writes the facts and
+assumptions; agents may only produce inferences, assumptions and unknowns.
+
+#### Weather providers
+
+- **IMPLEMENTED:** `WeatherProvider` interface (`get_current_weather`,
+  `get_forecast`, `get_historical_weather`). `McpWeatherProvider` uses the weather MCP
+  server (Open-Meteo, 24 hourly forecast values). The workflow depends only on
+  the interface.
+- **PROTOTYPE / SIMULATED:** `SimulatedWeatherProvider` returns deterministic
+  scenarios (`calm`, `heat_moderate`, `heat_high`, `winter_storm`,
+  `storm_severe`) for Bern, Zürich and Davos. Results are labelled
+  `SIMULATED DATA` everywhere, facts are `SIMULATED`, and the confidence is
+  capped at `LOW`. A provider whose data flags disagree with its declared origin
+  is rejected by the quality gate. There is **no silent fallback** from real to
+  simulated data.
+- **NOT IMPLEMENTED:** real historical data (the interface method exists and
+  returns `not_supported`).
+
+#### Optional machine-learning model — IMPLEMENTED (no model shipped)
+
+`WeatherRiskModel` is an interface; `JoblibWeatherRiskModel` loads a
+scikit-learn-style classifier from `WEATHER_RISK_ML_MODEL_PATH`. Input
+features are fixed (`ml.FEATURE_NAMES`). The prediction is stored unchanged,
+shown separately and passed to the agents to *explain*; it never changes a
+risk level, and an agent reporting a different label is rejected. Without a
+model the node is skipped; a failing model is recorded (`ML_MODEL_FAILURE`)
+and the workflow continues. Loading joblib/pickle files can execute code: use
+only files you created. scikit-learn is not a declared project dependency.
+
+#### Threshold rules
+
+Current-condition rules are illustrative and **not professionally validated**:
+
+| Indicator | MODERATE | HIGH |
+|---|---:|---:|
+| Heat | temperature ≥ 30 °C | ≥ 35 °C |
+| Frost | temperature ≤ 0 °C | ≤ -10 °C |
+| Sustained wind (event `STORM`) | ≥ 40 km/h | ≥ 60 km/h |
+
+For forecast gusts the maximum of all 24 hourly values is compared with the
+[MeteoSwiss wind thresholds](https://www.meteoswiss.admin.ch/weather/hazards/explanation-of-the-danger-levels/wind.html)
+for low and medium altitudes: below 70 km/h `LOW`, 70–<90 `MODERATE`,
+90–<110 `HIGH`, at least 110 `SEVERE`. This is an **indicative screening**
+(official levels 4 and 5 are mapped to `SEVERE`) and not an official warning.
+It is applied only to locations with a known elevation of 0–1000 m; otherwise
+it is `UNKNOWN`. `HEAVY_RAIN`, `HAIL`, `THUNDERSTORM`, `SNOW`, `FLOOD` and
+`DROUGHT` have no validated rule here and always stay `UNKNOWN`. The event level
+is the highest known indicator level; the highest event level is **not** the
+total risk.
+
+#### Configuration
+
+Install dependencies with `uv sync` and configure the Gemini credentials as in
+section 4. Copy `.env.example` and set values in the untracked `.env`; never
+commit secrets.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `WEATHER_RISK_DEMO_TOKEN` | – (optional) | Shared demo token for the team API. **Not set: the API is open**, no token is needed. Set: every request must send it (401 otherwise) |
+| `WEATHER_PROVIDER` | `mcp` | `mcp` (real Open-Meteo) or `simulated` default when a request names no source |
+| `WEATHER_MCP_URL` | – | Use a running HTTP MCP server instead of the STDIO subprocess |
+| `WEATHER_RISK_MAX_RETRIES` | `1` (0–3) | Retries per provider/agent call |
+| `WEATHER_RISK_PROVIDER_TIMEOUT_SECONDS` | `30` | Per attempt |
+| `WEATHER_RISK_AGENT_TIMEOUT_SECONDS` | `25` | Per attempt |
+| `WEATHER_RISK_WORKFLOW_TIMEOUT_SECONDS` | `240` (5–280) | Whole workflow; Cloud Run allows 300 s |
+| `WEATHER_RISK_AUTOMATION_LEVEL` | `2` | 0 info only, 1 analysis, 2 proposals + human decision |
+| `WEATHER_RISK_APPROVAL_MIN_LEVEL` | `HIGH` | Lowest level that needs approval (`SEVERE` always does) |
+| `WEATHER_RISK_RECOMMENDATIONS_AFFECT_CUSTOMERS` | `true` | Conservative assumption used by the approval rule |
+| `WEATHER_RISK_ML_MODEL_PATH` | – | Optional joblib model |
+| `WEATHER_RISK_STORE` | `sqlite` locally, `gcs` on Cloud Run | Persistence backend |
+| `WEATHER_RISK_SQLITE_PATH` | `weather_risk.sqlite3` | Local database file |
+| `GOOGLE_CLOUD_STORAGE_BUCKET`, `DEFAULT_LLM_MODEL`, `GOOGLE_*` | existing | Cloud Storage bucket, model, Gemini access |
+
+Invalid values fail loudly (HTTP 503 with a generic message) instead of being
+ignored. The token is optional. **Without a token anybody who can reach the
+URL can start analyses (each costs LLM calls), read stored workflows and
+decide approvals**; this is fine for a local demo, but on a publicly reachable
+Cloud Run service set one. Then store it in Secret Manager and inject it as
+`WEATHER_RISK_DEMO_TOKEN`; never put it in `deploy/service.yaml`. Grant the
+runtime service account read/write access to the bucket. SQLite is rejected on
+Cloud Run (ephemeral filesystem); GCS objects live under
+`weather-risk/workflows/` and use conditional writes, SQLite uses versioned
+updates. Cloud Run was not deployed or tested live.
+
+#### Start
+
+```powershell
+# local, real weather data via the STDIO MCP server (started automatically)
+& .\.venv\Scripts\python.exe -m uvicorn agentic_ai_main:app --port 8000
+```
+
+Open `http://localhost:8000/static/weather_risk.html` (or the **Weather Risk
+Demo** link), choose *Simulierte Testdaten* and a scenario for a deterministic
+demo, or real data. Leave the token field empty unless you configured
+`WEATHER_RISK_DEMO_TOKEN`. The analysis is one request and takes
+up to about a minute for `HIGH`/`SEVERE` (8 LLM calls); the dashboard shows node
+statuses after completion, not live progress. Keep the workflow ID to reload a
+result. The MCP server can run in Docker as described in the previous section.
+
+#### API (optional header `X-Weather-Risk-Token`, required only if a token is configured)
+
+- `POST /api/v1/weather-risk/team` with `{"place":"Bern","question":"…",
+  "data_source":"simulated","scenario":"storm_severe"}` (`question`,
+  `data_source` (`real`/`simulated`) and `scenario` optional);
+- `GET /api/v1/weather-risk/team/{workflow_id}` restores a stored result;
+- `POST …/{workflow_id}/approval` with `{"action":"APPROVE","expected_version":2}`
+  (`APPROVE`, `REJECT`, `REQUEST_REANALYSIS`); stale or repeated decisions return 409;
+- `POST …/{workflow_id}/reanalysis` starts the linked analysis once after a request.
+
+#### Observability and audit trail
+
+IMPLEMENTED: every workflow stores node records (status, start/end, duration,
+attempts), gate results, routing decisions, retries, errors, the model name,
+agent/workflow version, LLM call count, data source and origin, risk level,
+confidence, data quality and human decisions in its state (`audit`). The same
+events are logged as structured `structlog` entries (`workflow.started`,
+`workflow.node`, `workflow.routing`, `workflow.retry`, `workflow.finished`,
+`workflow.human_decision`) with identifiers, statuses and counts only: no
+credentials, prompts, model text or chain-of-thought. The audit trail is stored
+with the workflow and is **not tamper-proof**; use access controls and
+independent audit logging for stronger guarantees. PLANNED: metrics/dashboards
+and cost tracking.
+
+#### Security and privacy
+
+By default the team API is **open**: no login, no token. If you set
+`WEATHER_RISK_DEMO_TOKEN`, it is compared in constant time, never stored in the
+workflow or browser storage, and identifies **nobody**; it is not real
+authentication or authorisation (no rate limiting, no roles). Without any
+protection use only a trusted local environment (HTTPS and a token for remote
+use), and do not enter personal or customer data. The place,
+question and weather data are sent to the configured model provider. User
+text is treated as data in the prompts, which reduces but does not eliminate
+prompt-injection risk. No API keys are stored in the source; all settings come
+from the environment.
+
+#### Tests
+
+```powershell
+& .\.venv\Scripts\python.exe -m pytest tests\test_weather_risk_team.py tests\test_weather_risk_components.py tests\test_weather_risk.py tests\test_weather_mcp.py tests\test_summaryzer_agent.py --no-cov
+```
+
+Control-flow tests use `SimulatedWeatherProvider` and a fake agent runner:
+no LLM and no weather API are called. `test_weather_risk_team.py` covers the
+ten required cases (no data; LOW; MODERATE; HIGH with parallelism; SEVERE with
+approval gate; agent failure/retry/fallback/timeouts; invalid outputs;
+multiple events; rejected and approved decisions). `test_weather_risk_components.py`
+covers settings, providers, routing rules, gates, the ML adapter (including a
+real scikit-learn model if installed), SQLite and fake-GCS concurrency, the
+API (with and without a configured token), the deterministic Bern end-to-end case with
+`SIMULATED DATA`, and the error case with an unknown place. A real Gemini
+run is not part of the automated tests.
+
+#### Known limitations
+
+- Only `HEAT`, `FROST` and `STORM` are evaluated; other events are `UNKNOWN`.
+  Heat, frost and sustained wind thresholds are illustrative.
+- Real weather data are modelled; the gust rule is indicative and elevation-limited.
+- Agent output validation catches schema and consistency errors and some
+  invented-number patterns; it cannot prove factual correctness.
+- No live per-node progress (a background task would be throttled on Cloud Run);
+  an interrupted workflow stays `RUNNING` and must be started again.
+- The audit trail is not tamper-proof; there is no authentication or identity
+  (the optional shared token identifies nobody).
+- No historical data, insurance data, authentication provider, metrics or
+  autonomous actions (automation level 3). Cloud Run/GCS not live-tested.
+- Several LLM calls per analysis cost money and add latency.
+
+#### Extension ideas — PLANNED
+
+Validated regional rainfall/hail/thunderstorm rules and official warning feeds,
+historical data provider, aggregated claims data, a real identity provider with
+roles, live progress via an external job runner, metrics and evaluation sets.
+
+
 ## 7. Working with Claude Code
 
 ### 7.1 Chat with Claude Code

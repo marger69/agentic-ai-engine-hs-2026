@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Weather Risk Intelligence</title>
+  <style>
+    :root { --ink: #172033; --line: #d6deea; --bg: #f3f6fa; }
+    body { font: 16px/1.5 system-ui, sans-serif; color: var(--ink); background: var(--bg); margin: 0; }
+    main { max-width: 1000px; margin: auto; padding: 1.5rem; }
+    h1 { margin-bottom: .3rem; }
+    h2 { margin-top: 0; font-size: 1.2rem; }
+    section, form { background: #fff; padding: 1rem; border-radius: .5rem; margin: 1rem 0; }
+    .notice { padding: 1rem; background: #fff3cd; border-left: 4px solid #9a6600; }
+    .sim { padding: 1rem; background: #4a1d96; color: #fff; font-weight: 700; border-radius: .5rem; margin: 1rem 0; }
+    label { display: block; font-weight: 600; margin-top: .5rem; }
+    input, select, textarea, button { font: inherit; padding: .5rem; margin-top: .25rem; }
+    input, textarea, select { width: min(32rem, 95%); }
+    button { cursor: pointer; background: #164b87; color: #fff; border: 0; border-radius: .25rem; margin-right: .4rem; }
+    button:disabled { opacity: .6; cursor: wait; }
+    table { border-collapse: collapse; width: 100%; font-size: .95rem; }
+    th, td { padding: .4rem .5rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+    .badge { display: inline-block; padding: .1rem .55rem; border-radius: 1rem; font-size: .85rem; font-weight: 700; border: 2px solid; white-space: nowrap; }
+    .b-LOW, .b-COMPLETED, .b-PASS, .b-APPROVED { background: #d7f3dd; border-color: #1c7c3a; color: #0d4a22; }
+    .b-MODERATE { background: #fff4bf; border-color: #b08900; color: #5c4a00; }
+    .b-HIGH { background: #ffdcb8; border-color: #c25b00; color: #6d3200; }
+    .b-SEVERE, .b-FAILED, .b-FAIL, .b-REJECTED { background: #ffd0d0; border-color: #b00020; color: #6b0014; }
+    .b-UNKNOWN, .b-PENDING, .b-SKIPPED, .b-NEUTRAL { background: #e8ecf2; border-color: #66748a; color: #2f3b4d; }
+    .b-RUNNING { background: #d4e6ff; border-color: #1d5fbf; color: #0c3a7a; }
+    .b-WAITING, .b-HUMAN_REVIEW, .b-RETRY, .b-WAITING_FOR_HUMAN_APPROVAL, .b-REANALYSIS_REQUESTED { background: #ead9ff; border-color: #6d28d9; color: #3b1180; }
+    .strip { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+    .strip div { min-width: 9rem; }
+    .small { font-size: .85rem; color: #4a5568; }
+    .error { color: #a00000; }
+    .warn { color: #7a4b00; }
+    ul { margin: .3rem 0 .3rem 1.2rem; padding: 0; }
+    details { margin: .3rem 0; }
+    summary { cursor: pointer; }
+    .card { border: 1px solid var(--line); border-radius: .4rem; padding: .6rem .8rem; margin: .5rem 0; }
+    .muted { color: #66748a; }
+  </style>
+</head>
+<body>
+<main>
+  <a href="/">← Zurück zum Chat</a>
+  <h1>Weather Risk Intelligence</h1>
+  <p class="notice"><strong>Demonstrator – kein produktives Entscheidungssystem.</strong>
+    Modellierte oder simulierte Daten, illustrative Regeln und ungeprüfte KI-Texte. Keine offizielle Warnung,
+    keine Schadenprognose, keine Grundlage für Versicherungsentscheidungen. Es werden keine Kundenkommunikation
+    und keine externen Aktionen ausgeführt.</p>
+  <div id="sim-banner" class="sim" role="alert" hidden>SIMULATED DATA – alle Wetterwerte sind simuliert und haben keinen Bezug zur Realität.</div>
+
+  <form id="form">
+    <label for="token">Demo-Token (nur nötig, wenn der Server eines konfiguriert hat)</label>
+    <input id="token" type="password" autocomplete="off">
+    <label for="place">Schweizer Ort oder Postleitzahl</label>
+    <input id="place" value="Bern" minlength="2" maxlength="100" required>
+    <label for="question">Frage (optional)</label>
+    <textarea id="question" maxlength="300" rows="2">Analysiere die aktuelle Wettersituation hinsichtlich möglicher versicherungsrelevanter Wetterrisiken.</textarea>
+    <label for="source">Datenquelle</label>
+    <select id="source">
+      <option value="">Server-Standard</option>
+      <option value="real">Echte Daten (Open-Meteo, modelliert)</option>
+      <option value="simulated">Simulierte Testdaten (SIMULATED DATA)</option>
+    </select>
+    <div id="scenario-row" hidden>
+      <label for="scenario">Simulationsszenario</label>
+      <select id="scenario">
+        <option value="calm">calm – ruhiges Wetter (LOW)</option>
+        <option value="heat_moderate">heat_moderate – Hitze (MODERATE)</option>
+        <option value="heat_high">heat_high – starke Hitze (HIGH)</option>
+        <option value="winter_storm">winter_storm – Frost und Sturm (mehrere Ereignisse)</option>
+        <option value="storm_severe">storm_severe – sehr starke Böen (SEVERE)</option>
+      </select>
+      <p class="small">Simulierte Orte: Bern, Zürich, Davos.</p>
+    </div>
+    <p><button id="submit" type="submit">Analyse starten</button></p>
+    <label for="workflow-id">Gespeicherten Workflow laden (ID)</label>
+    <input id="workflow-id" autocomplete="off">
+    <button id="load" type="button">Laden</button>
+    <p id="status" role="status" aria-live="polite"></p>
+  </form>
+
+  <div id="results" hidden>
+    <section><h2>Zusammenfassung</h2><div id="strip" class="strip"></div></section>
+    <section><h2>1. Weather Overview</h2><div id="overview"></div></section>
+    <section><h2>2. Risk Assessment</h2><div id="risk"></div></section>
+    <section><h2>3. Insurance Impact</h2><div id="insurance"></div></section>
+    <section><h2>4. Claims Impact</h2><div id="claims"></div></section>
+    <section><h2>5. Recommended Actions</h2><div id="actions"></div></section>
+    <section><h2>6. Confidence &amp; Data Quality</h2><div id="quality"></div></section>
+    <section><h2>7. Workflow Status</h2><div id="workflow"></div></section>
+    <section><h2>8. Agent Analysis</h2><div id="agents"></div></section>
+    <section><h2>Audit Trail</h2><div id="audit"></div></section>
+  </div>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  // Small DOM helper: every value is inserted as text, never as HTML.
+  function h(tag, props, ...kids) {
+    const node = document.createElement(tag);
+    for (const [key, value] of Object.entries(props || {})) node.setAttribute(key, value);
+    for (const kid of kids.flat()) {
+      if (kid !== null && kid !== undefined) node.append(kid instanceof Node ? kid : String(kid));
+    }
+    return node;
+  }
+  const badge = (value, text) => h("span", { class: `badge b-${value}` }, text || value);
+  const list = (items) => items.length ? h("ul", {}, items.map((item) => h("li", {}, item))) : h("p", { class: "muted" }, "–");
+  const note = (text, cls = "small") => h("p", { class: cls }, text);
+  const NODE_KIND = { CODE: "Code", AGENT: "KI-Agent", GATE: "Gate (Code)", HUMAN: "Mensch" };
+  const AGENT_LABELS = {
+    weather_data: "Weather Data Analyst", weather_risk: "Severe Weather Risk Agent",
+    insurance: "Insurance Impact Agent", claims: "Claims Impact Agent",
+    prevention: "Prevention & Customer Support Agent", governance: "Risk & Governance Agent",
+    devils_advocate: "Devil's Advocate", orchestrator: "Weather Orchestrator"
+  };
+
+  async function request(url, options = {}) {
+    const token = $("token").value;
+    const headers = { "Content-Type": "application/json" };
+    if (token) headers["X-Weather-Risk-Token"] = token;
+    const response = await fetch(url, { ...options, headers });
+    const body = await response.json();
+    if (!response.ok) throw new Error(typeof body.detail === "string" ? body.detail : `HTTP ${response.status}`);
+    return body;
+  }
+
+  function skipped(data, agent, what) {
+    const reason = data.routing ? `Routing: Stufe ${data.routing.level}, Pfad ${data.routing.path}` : "Workflow vorzeitig beendet";
+    return note(`${what} wurde nicht ausgeführt (${reason}).`, "muted");
+  }
+
+  function renderStrip(data) {
+    const quality = data.weather_data_quality ? data.weather_data_quality.status : "UNKNOWN";
+    const items = [
+      ["Workflow-Status", badge(data.workflow_status)],
+      ["Wetterrisiko (höchste bewertbare Stufe)", badge(data.severe_weather_risk_level)],
+      ["Versicherungsrisiko", badge(data.insurance_risk)],
+      ["Confidence (Obergrenze)", badge("NEUTRAL", data.confidence)],
+      ["Datenqualität", badge("NEUTRAL", quality)],
+      ["Datenherkunft", badge(data.simulated ? "SEVERE" : "NEUTRAL", data.simulated ? "SIMULATED DATA" : data.data_origin)],
+      ["LLM-Aufrufe / Dauer", `${data.llm_calls} / ${data.duration_ms ?? "?"} ms`]
+    ];
+    $("strip").replaceChildren(...items.map(([label, value]) => h("div", {}, h("div", { class: "small" }, label), value)));
+  }
+
+  function renderOverview(data) {
+    const box = $("overview");
+    if (!data.weather_data) {
+      box.replaceChildren(note("UNKNOWN – keine ausreichend gültigen Wetterdaten.", "error"));
+      return;
+    }
+    const w = data.weather_data;
+    const rows = [
+      h("p", {}, `${data.location} · ${data.coordinates.latitude.toFixed(3)}, ${data.coordinates.longitude.toFixed(3)}`
+        + (data.coordinates.elevation_m != null ? ` · ${Math.round(data.coordinates.elevation_m)} m ü. M.` : " · Höhe unbekannt")),
+      h("p", {}, `Aktuell (${w.current.time}, ${w.timezone}): ${w.current.temperature_2m} °C, Wind ${w.current.wind_speed_10m} km/h`),
+      note(`Quelle: ${data.weather_data_source} – ${w.data_type}`)
+    ];
+    const f = data.forecast_summary;
+    rows.push(f ? h("p", {}, `24-Stunden-Prognose (${f.window_start_utc} bis ${f.window_end_utc}, UTC): `
+      + `${f.temperature_min_c} bis ${f.temperature_max_c} °C, Niederschlag ${f.precipitation_sum_mm} mm, Böen bis ${f.wind_gust_max_kmh} km/h`)
+      : h("p", { class: "warn" }, "Prognose: UNKNOWN (nicht verfügbar oder ungültig)."));
+    box.replaceChildren(...rows);
+  }
+
+  function renderRisk(data) {
+    const box = $("risk");
+    const assessments = {};
+    for (const item of (data.weather_risk_assessment ? data.weather_risk_assessment.assessments : [])) assessments[item.event_type] = item;
+    const table = h("table", {}, h("thead", {}, h("tr", {}, ["Ereignis", "Stufe", "Indikatoren (Evidenz, Regel, Quelle)", "Agent (Begründung, Confidence)"].map((t) => h("th", {}, t)))));
+    const body = h("tbody");
+    for (const event of data.detected_weather_risks) {
+      const agent = assessments[event.event_type];
+      body.append(h("tr", {},
+        h("td", {}, event.event_type), h("td", {}, badge(event.level)),
+        h("td", {}, event.indicators.map((i) => h("details", {},
+          h("summary", {}, `${i.name}: `, badge(i.level), ` ${i.value === null ? "UNKNOWN" : `${i.value} ${i.unit}`}`),
+          note(`Regel: ${i.rule}`), note(`Grundlage: ${i.basis}`), note(`Regelherkunft: ${i.rule_origin}`)))),
+        h("td", {}, agent ? [h("p", { class: "small" }, agent.reasoning_summary), note(`Confidence: ${agent.confidence}; Eskalation: ${agent.requires_escalation ? "ja" : "nein"}`),
+          list(agent.evidence), agent.unknowns.length ? note("Unbekannt: " + agent.unknowns.join("; ")) : null]
+          : note("Kein Agent ausgeführt (Routing) – Stufe stammt allein aus der Regel.", "muted"))));
+    }
+    table.append(body);
+    box.replaceChildren(
+      h("p", {}, "Höchste bewertbare Stufe: ", badge(data.severe_weather_risk_level),
+        " – das ist nicht das Gesamtrisiko und nicht das Versicherungsrisiko (UNKNOWN)."),
+      table,
+      note("Nicht bewertet (UNKNOWN, keine validierte Regel oder Daten): " + data.unassessed_events.join(", ")),
+      data.ml_prediction ? note(`ML-Vorhersage (unverändert, ändert keine Stufe): ${data.ml_prediction.label} – ${data.ml_prediction.model_name} ${data.ml_prediction.model_version}`) : null
+    );
+  }
+
+  function renderInsurance(data) {
+    const out = data.insurance_impacts;
+    $("insurance").replaceChildren(...(out ? [
+      note("Hypothesen zur möglichen Relevanz – keine Schadenprognose, keine Versicherungsbewertung."),
+      h("p", {}, out.summary),
+      h("table", {}, h("thead", {}, h("tr", {}, ["Thema", "Bereich", "Beschreibung", "Relevanz", "Art"].map((t) => h("th", {}, t)))),
+        h("tbody", {}, out.impacts.map((i) => h("tr", {}, [i.topic, i.asset_class, i.description, i.possible_relevance, i.statement_kind].map((t) => h("td", {}, t)))))),
+      note("Unbekannt: " + out.unknowns.join("; "))
+    ] : [skipped(data, "insurance", "Die Versicherungsanalyse")]));
+  }
+
+  function renderClaims(data) {
+    const out = data.claims_impacts;
+    $("claims").replaceChildren(...(out ? [
+      h("p", {}, "Relevanz für das Schadenmanagement: ", badge(out.claims_relevance), " · Schadenvolumen: ", badge("UNKNOWN")),
+      h("p", {}, out.summary),
+      h("p", {}, h("strong", {}, "Mögliche Schadenkategorien")), list(out.claim_categories),
+      h("p", {}, h("strong", {}, "Vorbereitbare Bereiche")), list(out.preparation_areas),
+      h("p", {}, h("strong", {}, "Benötigte Zusatzinformationen")), list(out.required_information)
+    ] : [skipped(data, "claims", "Die Schadenmanagement-Analyse")]));
+  }
+
+  function renderActions(data) {
+    const out = data.prevention_recommendations;
+    $("actions").replaceChildren(...(out ? [
+      note("Vorschläge für Menschen. Es wird nichts ausgeführt und nichts an Kunden gesendet; keine Garantie, dass Schäden verhindert werden."),
+      h("p", {}, out.summary),
+      list(out.measures.map((m) => `${m.category}: ${m.description}`))
+    ] : [skipped(data, "prevention", "Die Präventionsanalyse")]));
+  }
+
+  function renderQuality(data) {
+    const q = data.weather_data_quality;
+    const statement = (s) => `[${s.kind}] ${s.text}`;
+    $("quality").replaceChildren(
+      h("p", {}, "Confidence (Obergrenze): ", badge("NEUTRAL", data.confidence), " Datenqualität: ", badge("NEUTRAL", q ? q.status : "UNKNOWN")),
+      note("Die Confidence wird vom Programmcode aus Datenqualität und Datenherkunft begrenzt; Agents dürfen sie nicht überschreiten."),
+      q ? list(q.checks.map((c) => `${c.passed ? "✔" : "✘"} ${c.name}: ${c.detail}`)) : null,
+      h("p", {}, h("strong", {}, "Fakten (FACT / SIMULATED)")), list(data.facts.map(statement)),
+      h("p", {}, h("strong", {}, "Annahmen (ASSUMPTION)")), list(data.assumptions.map(statement)),
+      h("p", {}, h("strong", {}, "Unbekannt (UNKNOWN)")), list(data.unknowns),
+      data.warnings.length ? h("p", { class: "warn" }, h("strong", {}, "Warnungen")) : null,
+      data.warnings.length ? list(data.warnings) : null
+    );
+  }
+
+  function renderWorkflow(data) {
+    const route = data.routing;
+    const nodes = h("table", {}, h("thead", {}, h("tr", {}, ["Schritt", "Ausführung", "Status", "Dauer", "Versuche", "Detail"].map((t) => h("th", {}, t)))),
+      h("tbody", {}, data.nodes.map((n) => h("tr", {}, h("td", {}, n.label), h("td", {}, NODE_KIND[n.kind]), h("td", {}, badge(n.status)),
+        h("td", {}, n.duration_ms == null ? "–" : `${n.duration_ms} ms`), h("td", {}, n.attempts || "–"), h("td", { class: "small" }, n.detail)))));
+    const gates = data.gates.map((g) => h("li", {}, `${g.gate}: `, badge(g.decision), ` ${g.reasons.join("; ")}`));
+    const approval = h("div");
+    if (data.workflow_status === "WAITING_FOR_HUMAN_APPROVAL") {
+      approval.append(h("p", { class: "warn" }, "Menschliche Freigabe erforderlich. Die Entscheidung löst keine externe Aktion aus."));
+      for (const [action, label] of [["APPROVE", "Freigeben"], ["REJECT", "Ablehnen"], ["REQUEST_REANALYSIS", "Neuanalyse anfordern"]]) {
+        const button = h("button", { type: "button", "data-action": action }, label);
+        button.addEventListener("click", () => perform(() => request(`/api/v1/weather-risk/team/${data.workflow_id}/approval`, {
+          method: "POST", body: JSON.stringify({ action, expected_version: data.version })
+        })));
+        approval.append(button);
+      }
+    } else if (data.workflow_status === "REANALYSIS_REQUESTED") {
+      if (data.successor_workflow_id) {
+        approval.append(h("p", {}, `Neuanalyse bereits gestartet: ${data.successor_workflow_id}`));
+      } else {
+        const button = h("button", { type: "button" }, "Neuanalyse starten");
+        button.addEventListener("click", () => perform(() => request(`/api/v1/weather-risk/team/${data.workflow_id}/reanalysis`, { method: "POST" })));
+        approval.append(button);
+      }
+    }
+    $("workflow").replaceChildren(
+      route ? h("p", {}, `Routing: Pfad ${route.path}; Agents: ${route.agents.join(", ")}; übersprungen: ${route.skipped_agents.join(", ") || "–"}`) : null,
+      route ? note(route.reasons.join(" · ")) : null,
+      route && route.topics.length ? note("Analysethemen (gebündelt): " + route.topics.map((t) => `${t.topic} [${t.events.join("+")}]`).join("; ")) : null,
+      nodes, h("h3", {}, "Gates"), gates.length ? h("ul", {}, gates) : note("–", "muted"),
+      data.errors.length ? h("h3", { class: "error" }, "Fehler") : null,
+      data.errors.length ? list(data.errors.map((e) => `${e.kind} (${e.node}): ${e.message}`)) : null,
+      data.human_decisions.length ? list(data.human_decisions.map((d) => `${d.time}: ${d.action} (${d.note})`)) : null,
+      approval
+    );
+  }
+
+  function renderAgents(data) {
+    const cards = [];
+    const card = (key, content) => cards.push(h("div", { class: "card" }, h("strong", {}, AGENT_LABELS[key]), content));
+    if (data.weather_analysis) card("weather_data", [h("p", {}, data.weather_analysis.summary), note(`Datenstatus: ${data.weather_analysis.data_status}`), note("Unbekannt: " + data.weather_analysis.unknowns.join("; "))]);
+    if (data.weather_risk_assessment) card("weather_risk", [h("p", {}, data.weather_risk_assessment.summary), note("Unbekannt: " + data.weather_risk_assessment.unknowns.join("; "))]);
+    if (data.governance_findings) card("governance", [h("p", {}, data.governance_findings.summary),
+      list(data.governance_findings.findings.map((f) => `${f.severity} – ${f.area}: ${f.description}`)),
+      note(`Menschliche Aufsicht erforderlich: ${data.governance_findings.human_oversight_required ? "ja" : "nein"}`)]);
+    if (data.devil_advocate_findings) {
+      const d = data.devil_advocate_findings;
+      card("devils_advocate", [h("p", {}, "Verdict: ", badge("NEUTRAL", d.verdict)), h("p", {}, d.summary), list(d.challenges),
+        d.contradictions.length ? note("Widersprüche: " + d.contradictions.join("; "), "warn") : null]);
+    }
+    if (data.final_summary) {
+      const f = data.final_summary;
+      cards.push(h("div", { class: "card" }, h("strong", {}, AGENT_LABELS.orchestrator),
+        data.final_summary_source === "CODE_FALLBACK" ? note("Ohne KI erzeugt (Fallback des Programmcodes).", "warn") : null,
+        h("p", {}, f.summary), note(`Analyseziel: ${f.analysis_goal}`), note(`Region: ${f.region_context}`),
+        f.contradictions.length ? note("Widersprüche: " + f.contradictions.join("; "), "warn") : null,
+        note("Unsicherheiten: " + f.uncertainties.join("; "))));
+    }
+    $("agents").replaceChildren(...(cards.length ? cards : [note("Keine Agent-Analyse verfügbar.", "muted")]),
+      note("Agents liefern strukturierte, validierte Ergebnisse. Keine internen Überlegungen werden gespeichert oder angezeigt."));
+  }
+
+  function renderAudit(data) {
+    $("audit").replaceChildren(
+      note(`Workflow ${data.workflow_id} · Version ${data.version} · Modell ${data.llm_model} · Start ${data.analysis_timestamp}`),
+      h("details", {}, h("summary", {}, `${data.audit.length} Einträge anzeigen`),
+        h("table", {}, h("tbody", {}, data.audit.map((e) => h("tr", {}, h("td", { class: "small" }, e.time), h("td", {}, e.category), h("td", {}, e.action), h("td", { class: "small" }, e.detail))))))
+    );
+  }
+
+  function display(data) {
+    $("results").hidden = false;
+    $("sim-banner").hidden = !data.simulated;
+    renderStrip(data); renderOverview(data); renderRisk(data); renderInsurance(data); renderClaims(data);
+    renderActions(data); renderQuality(data); renderWorkflow(data); renderAgents(data); renderAudit(data);
+  }
+
+  async function perform(action) {
+    $("status").textContent = "Anfrage läuft … (Analysen mit mehreren KI-Agents dauern bis zu einer Minute)";
+    $("submit").disabled = true;
+    try {
+      const data = await action();
+      $("workflow-id").value = data.workflow_id;
+      display(data);
+      $("status").textContent = `Workflow: ${data.workflow_status} · ID: ${data.workflow_id} · Version: ${data.version}`;
+    } catch (error) {
+      $("status").textContent = `Fehler: ${error.message}`;
+    } finally {
+      $("submit").disabled = false;
+    }
+  }
+
+  $("source").addEventListener("change", () => { $("scenario-row").hidden = $("source").value !== "simulated"; });
+  $("form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const body = { place: $("place").value, question: $("question").value };
+    if ($("source").value) body.data_source = $("source").value;
+    if ($("source").value === "simulated") body.scenario = $("scenario").value;
+    perform(() => request("/api/v1/weather-risk/team", { method: "POST", body: JSON.stringify(body) }));
+  });
+  $("load").addEventListener("click", () => {
+    const id = encodeURIComponent($("workflow-id").value.trim());
+    perform(() => request(`/api/v1/weather-risk/team/${id}`));
+  });
+</script>
+</body>
+</html>
