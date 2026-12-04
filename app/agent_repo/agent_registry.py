@@ -9,7 +9,7 @@ To add a new agent:
 from google.adk.agents import LlmAgent
 
 from app.agent_repo.greeting_agent import greeting_agent
-from app.agent_repo.summaryzer_agent import zummaryzer_agent
+from app.agent_repo.summaryzer_agent import summaryzer_agent
 
 
 AGENT_REGISTRY: dict[str, dict] = {
@@ -19,8 +19,8 @@ AGENT_REGISTRY: dict[str, dict] = {
         "description": "Welcomes students and helps them get started.",
         "icon": "👋",
     },
-    "zummaryzer_agent": {
-        "agent": zummaryzer_agent,
+    "summaryzer_agent": {
+        "agent": summaryzer_agent,
         "label": "Summarizer",
         "description": "Summarizes text and documents.",
         "icon": "📄",

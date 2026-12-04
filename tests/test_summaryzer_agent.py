@@ -115,11 +115,11 @@ def test_agent_chat_upload_and_private_session(client, monkeypatch):
 
     monkeypatch.setattr(AgentTeamHandler, "stream_agent_response", fake_stream)
     agent_ids = [item["id"] for item in client.get("/api/v1/agents").json()["agents"]]
-    assert "zummaryzer_agent" in agent_ids
+    assert "summaryzer_agent" in agent_ids
 
     with client.websocket_connect("/api/v1/ws/chat") as ws:
         assert ws.receive_json()["type"] == "agent_ready"
-        ws.send_json({"action": "select_agent", "agent_id": "zummaryzer_agent"})
+        ws.send_json({"action": "select_agent", "agent_id": "summaryzer_agent"})
         first_session = ws.receive_json()["session_id"]
 
         ws.send_json({"action": "message", "message": "Summarize: important facts."})
@@ -142,11 +142,11 @@ def test_agent_chat_upload_and_private_session(client, monkeypatch):
         ws.send_json({"action": "new_session"})
         assert ws.receive_json()["session_id"] != first_session
         old_session = asyncio.run(handler.runner.session_service.get_session(
-            app_name="zummaryzer_agent_app", user_id="user-12345", session_id=first_session
+            app_name="summaryzer_agent_app", user_id="user-12345", session_id=first_session
         ))
         assert old_session is None
 
     with client.websocket_connect("/api/v1/ws/chat") as ws:
         ws.receive_json()
-        ws.send_json({"action": "select_agent", "agent_id": "zummaryzer_agent"})
+        ws.send_json({"action": "select_agent", "agent_id": "summaryzer_agent"})
         assert ws.receive_json()["session_id"] != first_session

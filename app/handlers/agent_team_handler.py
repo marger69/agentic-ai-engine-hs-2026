@@ -33,7 +33,7 @@ class AgentTeamHandler:
             agent = get_agent(agent_id)
             agent_app = create_agent_app(agent)
             session_handler = (
-                self._private_session_handler if agent_id == "zummaryzer_agent"
+                self._private_session_handler if agent_id == "summaryzer_agent"
                 else self._session_handler
             )
 
@@ -50,7 +50,7 @@ class AgentTeamHandler:
                 session_service=session_handler.service,
                 artifact_service=artifact_service_handler.service,
             )
-            if agent_id != "zummaryzer_agent" and memory_bank_handler.service is not None:
+            if agent_id != "summaryzer_agent" and memory_bank_handler.service is not None:
                 runner_kwargs["memory_service"] = memory_bank_handler.service
 
             self.runner = Runner(**runner_kwargs)
@@ -86,10 +86,10 @@ class AgentTeamHandler:
         agent = get_agent(self.agent_id)
         agent_app = create_agent_app(agent)
         session_handler = (
-            self._private_session_handler if self.agent_id == "zummaryzer_agent"
+            self._private_session_handler if self.agent_id == "summaryzer_agent"
             else self._session_handler
         )
-        if self.agent_id == "zummaryzer_agent" and self.session_id:
+        if self.agent_id == "summaryzer_agent" and self.session_id:
             await session_handler.service.delete_session(
                 app_name=agent_app.name,
                 user_id=config.USER_ID,
@@ -105,7 +105,7 @@ class AgentTeamHandler:
             session_service=session_handler.service,
             artifact_service=artifact_service_handler.service,
         )
-        if self.agent_id != "zummaryzer_agent" and memory_bank_handler.service is not None:
+        if self.agent_id != "summaryzer_agent" and memory_bank_handler.service is not None:
             runner_kwargs["memory_service"] = memory_bank_handler.service
         self.runner = Runner(**runner_kwargs)
         logger.info("Created new session", agent_id=self.agent_id, session_id=self.session_id)
@@ -160,7 +160,7 @@ class AgentTeamHandler:
         """Fetch the current session and log it in a structured way."""
         try:
             session_handler = (
-                self._private_session_handler if self.agent_id == "zummaryzer_agent"
+                self._private_session_handler if self.agent_id == "summaryzer_agent"
                 else self._session_handler
             )
             session = await session_handler.service.get_session(

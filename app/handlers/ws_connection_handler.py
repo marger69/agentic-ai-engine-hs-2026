@@ -143,7 +143,7 @@ class WebSocketConnectionHandler:
             await ws.send_json({"type": "error", "author": "system", "content": "Empty message."})
             return
 
-        if handler.agent_id == "zummaryzer_agent":
+        if handler.agent_id == "summaryzer_agent":
             try:
                 if len(user_message) > MAX_TEXT_CHARS:
                     raise ValueError("Text exceeds 200,000 characters.")

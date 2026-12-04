@@ -10,5 +10,5 @@ def create_agent_app(agent: LlmAgent) -> App:
     return App(
         name=f"{agent.name}_app",
         root_agent=agent,
-        plugins=[] if agent.name == "zummaryzer_agent" else [SaveFilesAsArtifactsPlugin()],
+        plugins=[] if agent.name == "summaryzer_agent" else [SaveFilesAsArtifactsPlugin()],
     )

@@ -95,8 +95,8 @@ function highlightAgent(agentId) {
     li.classList.toggle("active", li.dataset.agentId === agentId);
   }
   // Show file upload only for the summarizer agent
-  uploadBtn.style.display = (agentId === "zummaryzer_agent") ? "" : "none";
-  uploadHelp.style.display = (agentId === "zummaryzer_agent") ? "" : "none";
+  uploadBtn.style.display = (agentId === "summaryzer_agent") ? "" : "none";
+  uploadHelp.style.display = (agentId === "summaryzer_agent") ? "" : "none";
 
   // Show / hide Artifacts tab based on agent capabilities
   var agentMeta = agents.find(function (a) { return a.id === agentId; });
@@ -568,7 +568,7 @@ fileInput.addEventListener("change", function () {
   fileReadInProgress = true;
   uploadBtn.disabled = true;
   reader.onload = function () {
-    if (selectedAgentId !== "zummaryzer_agent" || generation !== fileReadGeneration) return;
+    if (selectedAgentId !== "summaryzer_agent" || generation !== fileReadGeneration) return;
     pendingFiles = [{
       name: file.name,
       size: file.size,
