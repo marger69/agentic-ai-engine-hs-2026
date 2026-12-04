@@ -1,4 +1,4 @@
-ZUMMARYZER_INSTRUCTION = """\
+SUMMARYZER_INSTRUCTION = """\
 You summarize user-provided text and documents clearly and concisely.
 Use the language of the user's request, or the document's language if no
 language is specified. Preserve the main ideas and important qualifications.
