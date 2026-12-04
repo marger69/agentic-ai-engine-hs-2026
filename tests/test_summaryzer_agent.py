@@ -83,6 +83,75 @@ def test_rejects_pdf_with_too_many_pages(extract_document):
         extract_document([attachment("long.pdf", pdf.getvalue())])
 
 
+@pytest.mark.parametrize(
+    ("tool_name", "built_in"),
+    [("google_search_agent", "google_search"), ("url_context_agent", "url_context")],
+)
+def test_web_tools_use_separate_model_requests(monkeypatch, tool_name, built_in):
+    from google.adk.models import Gemini
+    from google.adk.models.llm_response import LlmResponse
+    from google.adk.runners import InMemoryRunner
+    from google.genai import types
+    from app.agent_repo.summaryzer_agent import summaryzer_agent
+
+    requests = []
+
+    async def fake_generate(self, llm_request, stream=False):
+        tools = llm_request.config.tools or []
+        requests.append(tools)
+        if len(requests) == 1:
+            assert not any(tool.google_search or tool.url_context for tool in tools)
+            names = [
+                declaration.name
+                for tool in tools
+                for declaration in tool.function_declarations or []
+            ]
+            assert {tool_name, "load_web_page"} <= set(names)
+            part = types.Part(
+                function_call=types.FunctionCall(
+                    name=tool_name, args={"request": "Analyze https://example.com"}
+                )
+            )
+        elif len(requests) == 2:
+            assert any(getattr(tool, built_in) is not None for tool in tools)
+            assert not any(tool.function_declarations for tool in tools)
+            part = types.Part(text="Source: https://example.com")
+        else:
+            part = types.Part(text="Summary: https://example.com")
+        yield LlmResponse(content=types.Content(role="model", parts=[part]))
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake_generate)
+
+    async def run():
+        runner = InMemoryRunner(agent=summaryzer_agent, app_name="test")
+        session = await runner.session_service.create_session(app_name="test", user_id="user")
+        events = [
+            event async for event in runner.run_async(
+                user_id="user",
+                session_id=session.id,
+                new_message=types.Content(
+                    role="user", parts=[types.Part(text="Summarize https://example.com")]
+                ),
+            )
+        ]
+        assert events[-1].content.parts[0].text == "Summary: https://example.com"
+
+    asyncio.run(run())
+    assert len(requests) == 3
+
+
+def test_load_web_page_fallback_has_parser_dependencies(monkeypatch):
+    from google.adk.tools import load_web_page
+
+    monkeypatch.setattr(
+        load_web_page, "_fetch_content",
+        lambda url: b"<html><body><p>Important facts from the page.</p></body></html>",
+    )
+    assert "Important facts from the page." in load_web_page.load_web_page(
+        "https://example.com"
+    )
+
+
 @pytest.fixture
 def client(monkeypatch):
     import google.auth
