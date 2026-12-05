@@ -319,6 +319,111 @@ tool discovery over STDIO and check agent delegation with a mocked model.
 The example queries above additionally test the real model and weather API;
 they require working Gemini billing and Internet access.
 
+### Tools in ADK: how they are built and added — IMPLEMENTED
+
+An ADK agent can only act through the **tools** in its `tools=[...]` list. The model
+sees each tool's **name, description and parameter schema**, decides whether to call
+it and with which arguments; ADK runs the call and sends the result back to the model.
+This project uses four kinds of tools:
+
+| Kind | How it is built | Example in this project |
+|---|---|---|
+| **Function tool** | A plain Python function. ADK wraps it in a `FunctionTool`: the function name becomes the tool name, the **docstring** the description, the **type hints** (and `Args:` section) the parameter schema. Return a `dict` (e.g. `{"status": "error", ...}`) so the model can read errors. | `load_web_page` (from ADK) in the Summarizer: `app/agent_repo/summaryzer_agent/agent.py:78` |
+| **Built-in tool** | Provided by the model (Gemini) and run on Google's side; imported, not written. | `google_search` (`agent.py:29`), `url_context` (`agent.py:40`) |
+| **Agent as tool** | `AgentTool(agent=...)`: a whole agent becomes one tool of another agent (it gets a request, returns its final answer). | `AgentTool(google_search_agent)`, `AgentTool(url_context_agent)`, `AgentTool(weather_agent)` (`agent.py:75-77`) |
+| **MCP tools** | Tools of an MCP server, discovered at runtime by `McpToolset(connection_params=..., tool_filter=[...])`. The server side defines them like function tools (FastMCP: `@mcp.tool()` + docstring + type hints). | Server: `@mcp.tool() get_current_swiss_weather(place, latitude=None, longitude=None)` in `app/weather_mcp/server.py:108`; client: `McpToolset(..., tool_filter=["get_current_swiss_weather"])` in `agent.py:65` |
+
+**Building a function tool** (pattern used by the MCP tool, `app/weather_mcp/server.py:108`):
+
+```python
+@mcp.tool()                              # in a plain ADK agent: just pass the function
+async def get_current_swiss_weather(
+    place: str, latitude: float | None = None, longitude: float | None = None,
+) -> dict[str, Any]:
+    """Get current modelled weather for a Swiss city, town, or postal code.
+
+    Args:
+        place: Swiss place name or postal code, optionally followed by a canton.
+        latitude: Optional latitude of the intended place ...
+    """
+```
+
+The docstring is the **contract for the model**: it decides *when* the tool is used.
+Type hints make the arguments checkable; errors are returned as structured data, not
+raised as stack traces.
+
+**Adding tools to an agent** (`app/agent_repo/summaryzer_agent/agent.py:68-80`):
+
+```python
+summaryzer_agent = LlmAgent(
+    name="summaryzer_agent", model=config.DEFAULT_LLM_MODEL, instruction=SUMMARYZER_INSTRUCTION,
+    tools=[
+        AgentTool(agent=google_search_agent, propagate_grounding_metadata=True),  # built-in, wrapped
+        AgentTool(agent=url_context_agent),                                        # built-in, wrapped
+        AgentTool(agent=weather_agent),                                            # MCP toolset, wrapped
+        load_web_page,                                                             # function tool
+    ],
+)
+```
+
+**Why the `AgentTool` wrappers?** With Gemini, a built-in tool such as `google_search`
+or `url_context` cannot be combined with other tools (function tools, MCP tools,
+another built-in tool) in **one** agent / model request. ADK's documented
+workaround is to give each built-in tool its own small agent and add that agent with
+`AgentTool`. `tests/test_summaryzer_agent.py::test_web_tools_use_separate_model_requests`
+checks that each built-in tool is sent in its own model request. The weather
+specialist is wrapped as well, so its MCP tool and its instruction ("Swiss places only,
+say that values are model estimates") stay together.
+
+**Which tool when?** The Summarizer's instruction (`prompt.py`, `WEB_TOOLS_EXTENSION`)
+tells the model: `google_search_agent` for a topic without a source, `url_context_agent`
+for given URLs, `load_web_page` only as a fallback, the weather specialist for Swiss
+weather. The choice is made by the model (not by code) – unlike the Weather Risk Team below.
+
+### Web tools compared: `url_context` vs `load_web_page`
+
+Both read a web page for the Summarizer, but they work very differently:
+
+| | `url_context` (built-in, via `url_context_agent`) | `load_web_page` (function tool) |
+|---|---|---|
+| Where the page is fetched | by Gemini on Google's side | by **this server** (Python `requests` + BeautifulSoup) |
+| What the agent gets back | an **answer of the model** grounded on the page | the **raw extracted text** of the page |
+| Extra model request | yes (own agent, own request) | no (text goes into the Summarizer's context) |
+| Combinable with other tools in one agent | no → needs `AgentTool` | yes |
+| Network from our server | not needed | needed; ADK blocks private/loopback addresses |
+| Errors | soft: the model writes a text (see example 2) | hard and visible: `Failed to fetch url: …` |
+| Cost | model tokens incl. page content (`tool_use_prompt_token_count`) | page text counts as input tokens of the Summarizer |
+| Typical use | summarize / analyse given URLs | fallback, or when the exact text is needed |
+
+**Example results — real run on 2026-12-05** (same question for both, model
+`gemini-3.5-flash`; script not part of the repo, numbers are from one run and vary):
+
+Question: *"Fasse in 2 Sätzen zusammen, was diese API liefert und ob ein API-Key nötig ist: &lt;URL&gt;"*
+
+1. `https://open-meteo.com/en/docs/geocoding-api` (page exists)
+   - `load_web_page`: 0.2 s, **3,373 characters** of raw text, starting with
+     *"Geocoding API | Open-Meteo.com Search locations globally in any language Search for
+     cities or postal code Preview and API URL …"* – the Summarizer still has to read and summarize it.
+   - `url_context_agent`: 6.1 s, 261 prompt tokens + **2,421 tool tokens** (page content), answer:
+     *"Die Open-Meteo Geocoding API ermöglicht die weltweite Suche nach Städten oder
+     Postleitzahlen und liefert dazu passende Geodaten wie Koordinaten …, Höhenangaben,
+     Zeitzonen sowie administrative Informationen. Für die nicht-kommerzielle Nutzung
+     (bis zu 10.000 Anfragen pro Tag) ist kein API-Key erforderlich …"*
+2. `https://open-meteo.com/does-not-exist-xyz` (page does not exist)
+   - `load_web_page`: 0.1 s, `Failed to fetch url: https://open-meteo.com/does-not-exist-xyz` – clear.
+   - `url_context_agent`: 8.9 s, answer: *"Die angegebene Seite … konnte nicht abgerufen werden [1.1],
+     allerdings stellt Open-Meteo generell Open-Source-Wetterdaten … bereit. Für die
+     nicht-kommerzielle Nutzung der API ist standardmäßig kein API-Key erforderlich."*
+     – it **says** the page failed but still answers from general knowledge.
+
+**Conclusion.** `url_context` gives a ready answer and is the better first choice for
+"summarize this URL"; `load_web_page` is cheaper, faster and more transparent (you see
+exactly what was read) and fails loudly. Example 2 shows why the Summarizer's
+instruction says *"Never claim to have read a page that could not be loaded"* and
+keeps `load_web_page` as the fallback. Limits: one page, one question, one run – no
+systematic evaluation; JavaScript-rendered pages and pages behind login were not
+tested (`load_web_page` does not run JavaScript).
+
 ### Weather Risk Intelligence Team (demonstrator)
 
 Status legend used in this section and in `EXPLANATION_WEATHER_RISK_SYSTEM.md`:
@@ -359,6 +464,7 @@ Chat at / : agent "Weather Risk Management KI-Agent" in the sidebar (chat.html, 
   <- Server-Sent Events: validated step events (app/weather_risk/chat_events.py)
   -> FastAPI router (app/api/v1/weather_risk_router.py): optional token check, persistence
     -> workflow engine (app/weather_risk/team.py): nodes, stages, gates, retry, timeout
+         |- agent phase as ADK Workflow graph (adk_team_workflow.py): fan-out, JoinNode, stage nodes
          |- WeatherProvider (provider.py): MCP/Open-Meteo or simulated.py
          |- rule-based events and thresholds (events.py), routing rules (routing.py)
          |- optional ML model (ml.py)
@@ -369,6 +475,7 @@ Chat at / : agent "Weather Risk Management KI-Agent" in the sidebar (chat.html, 
 | Module (`app/weather_risk/`) | Responsibility |
 |---|---|
 | `team.py` | The programmatic workflow (`analyze_team`), human decisions |
+| `adk_team_workflow.py` | The agent phase as ADK `Workflow` graph (`START`, `FunctionNode`, fan-out, `JoinNode`) |
 | `chat_events.py` | Chat view: Pydantic events derived from the workflow state (observer only, no workflow logic) |
 | `routing.py` | Central, replaceable routing rules (`DEFAULT_RULES`), topic bundling, approval rule |
 | `gates.py` | Quality gates (`PASS/FAIL/RETRY/HUMAN_REVIEW`), data quality, semantic output checks |
@@ -398,6 +505,48 @@ Chat at / : agent "Weather Risk Management KI-Agent" in the sidebar (chat.html, 
 Agents are ADK `LlmAgent`s with `output_schema`. They receive only the facts
 their task needs (`build_payload`), contain no tools and cannot write the
 state. Validation, thresholds, routing and retries are code, not AI.
+
+#### ADK workflow building blocks — IMPLEMENTED
+
+The agent phase runs as an **ADK 2.x `Workflow` graph** (`google.adk.workflow`),
+built per run from the routing decision in `app/weather_risk/adk_team_workflow.py`:
+
+```
+START → (agent_weather_data ‖ agent_weather_risk) → join_analysis → stage_analysis
+      → (agent_insurance ‖ agent_claims ‖ agent_prevention) → join_impact → stage_impact
+      → agent_governance → stage_review → agent_devils_advocate → stage_challenge
+      → agent_orchestrator → stage_synthesis
+```
+
+| ADK building block | Use in the team |
+|---|---|
+| `Workflow(edges=[...])` | the graph; edges are built from the routed agents only (e.g. LOW: `START → agent_weather_data → stage_analysis → agent_orchestrator → stage_synthesis`) |
+| `START` | entry node |
+| `FunctionNode` `agent_<name>` | one agent call with the team's retry, timeout, schema and semantic checks (`Engine.run_agent_node`) |
+| tuple of nodes in an edge | **fan-out**: ADK runs the agents of a stage in parallel |
+| `JoinNode` `join_<stage>` | **fan-in**: waits for all agents of the stage (only for stages with more than one agent) |
+| `FunctionNode` `stage_<stage>` | applies the results in a fixed order (`Engine.apply_stage`), fallbacks for optional agents, stop on a failed required agent, then the stage gate (`risk_quality_gate`, `fan_in`, `governance_gate`) |
+| `InMemoryRunner(node=workflow)` | runs the graph in the process (`run_team_workflow`) |
+
+The steps before the agents (input validation, weather data, data quality gate,
+ML, rule-based risk, routing) and after them (final quality gate, human gate)
+stay plain code in `Engine.run`. The audit has one entry `adk_workflow` with the
+graph of the run.
+
+Design decisions:
+
+- **Not `ParallelAgent` / `SequentialAgent`**: they are deprecated in ADK 2.x in
+  favour of `Workflow`.
+- **Retries are the team's own (`Engine.attempt`), not ADK `RetryConfig`**: every
+  attempt must appear in the state, the audit and the chat view, and a rejected
+  output counts for the quality gate.
+- **Agent outputs do not travel as ADK events**: node events only carry a status
+  marker (`{"agent": ..., "status": "OK"}`); the validated Pydantic outputs enter
+  the state only through `Engine.store`. Results are applied in the fixed stage
+  order, whatever agent finishes first (`tests/test_adk_team_workflow.py`).
+- Routing with `Event(route=...)` is **not used**: the routing rules already decide
+  which agents run before the graph is built, so the graph has no branches.
+
 
 #### Programmatic workflow — IMPLEMENTED
 
@@ -738,7 +887,7 @@ from the environment.
 #### Tests
 
 ```powershell
-& .\.venv\Scripts\python.exe -m pytest tests\test_weather_risk_team.py tests\test_weather_risk_components.py tests\test_weather_risk_chat_view.py tests\test_weather_risk_agent.py tests\test_weather_risk.py tests\test_weather_mcp.py tests\test_summaryzer_agent.py tests\test_i18n.py tests\test_i18n_browser.py tests\test_chat_translation.py tests\test_place_search.py tests\test_place_search_browser.py --no-cov
+& .\.venv\Scripts\python.exe -m pytest tests\test_weather_risk_team.py tests\test_adk_team_workflow.py tests\test_weather_risk_components.py tests\test_weather_risk_chat_view.py tests\test_weather_risk_agent.py tests\test_weather_risk.py tests\test_weather_mcp.py tests\test_summaryzer_agent.py tests\test_i18n.py tests\test_i18n_browser.py tests\test_chat_translation.py tests\test_place_search.py tests\test_place_search_browser.py --no-cov
 ```
 
 `test_weather_risk_chat_view.py` tests the agent in the chat through the real app
@@ -763,7 +912,9 @@ Control-flow tests use `SimulatedWeatherProvider` and a fake agent runner:
 no LLM and no weather API are called. `test_weather_risk_team.py` covers the
 ten required cases (no data; LOW; MODERATE; HIGH with parallelism; SEVERE with
 approval gate; agent failure/retry/fallback/timeouts; invalid outputs;
-multiple events; rejected and approved decisions). `test_weather_risk_components.py`
+multiple events; rejected and approved decisions). `test_adk_team_workflow.py`
+checks the ADK graph (nodes, joins, only routed agents), the parallel fan-out, the fixed
+result order and the error paths. `test_weather_risk_components.py`
 covers settings, providers, routing rules, gates, the ML adapter (including a
 real scikit-learn model if installed), SQLite and fake-GCS concurrency, the
 API (with and without a configured token), the deterministic Bern end-to-end case with

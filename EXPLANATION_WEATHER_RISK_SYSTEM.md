@@ -150,7 +150,7 @@ Was der **Code** entscheidet (alle **IMPLEMENTED**):
 - Reihenfolge und Branching (`Engine.run`, `STAGES`)
 - Ereignisse und Stufen aus Schwellenwerten (`events.py`)
 - welche Agents laufen und welche Themen analysiert werden (`routing.py`)
-- Fan-out und Fan-in (`Engine.run_stage`, `asyncio.gather`)
+- Fan-out und Fan-in als ADK-Workflow-Graph (`adk_team_workflow.py`: `FunctionNode`, `JoinNode`; Kapitel 5.1)
 - Retry, Timeouts und Fallbacks (`Engine.attempt`)
 - Qualitätsprüfungen (`gates.py`) und das menschliche Gate
 - Zustandsänderungen (nur der Code schreibt in den State)
@@ -158,6 +158,36 @@ Was der **Code** entscheidet (alle **IMPLEMENTED**):
 Was die **KI** entscheidet: Formulierung und Einordnung innerhalb ihrer Rolle (Interpretation, Kontextualisierung, Erklärung). Sie ändert keine Stufen, kein Routing und keine Freigaben.
 
 Eine bewusste Ausnahme: Die Governance-Prüfung kann nur **zusätzlich** eine menschliche Prüfung auslösen („escalate-only"). Sie kann nie eine Prüfung entfernen.
+
+### 5.1 ADK-Workflow-Bausteine im Agenten-Team
+
+Die Agenten-Phase läuft als **ADK-2.x-`Workflow`-Graph** (`app/weather_risk/adk_team_workflow.py`, **IMPLEMENTED**). Der Graph wird pro Lauf aus der Routing-Entscheidung gebaut; er enthält nur die geplanten Agents.
+
+```mermaid
+flowchart LR
+    S([START]) --> WD[agent_weather_data] & WR[agent_weather_risk]
+    WD & WR --> J1{{join_analysis}} --> SA[stage_analysis<br/>risk_quality_gate]
+    SA --> I[agent_insurance] & C[agent_claims] & P[agent_prevention]
+    I & C & P --> J2{{join_impact}} --> SI[stage_impact<br/>fan_in]
+    SI --> G[agent_governance] --> SR[stage_review]
+    SR --> D[agent_devils_advocate] --> SC[stage_challenge<br/>governance_gate]
+    SC --> O[agent_orchestrator] --> SS[stage_synthesis]
+```
+
+| ADK-Baustein | Rolle im Team |
+|---|---|
+| `Workflow`, `START` | der Graph und sein Einstieg |
+| `FunctionNode` `agent_<name>` | ein Agent-Aufruf mit Retry, Timeout, Schema- und Inhaltsprüfung des Teams |
+| Tupel von Nodes in einer Kante | **Fan-out**: ADK startet die Agents einer Stufe parallel |
+| `JoinNode` | **Fan-in**: wartet, bis alle Agents der Stufe fertig sind |
+| `FunctionNode` `stage_<stufe>` | übernimmt die Ergebnisse in fester Reihenfolge, Fallback oder Stopp, danach das Gate der Stufe |
+
+Bewusst so entschieden:
+
+- **Kein `ParallelAgent`/`SequentialAgent`**: In ADK 2.x sind sie zugunsten von `Workflow` abgekündigt (deprecated).
+- **Eigene Retries statt ADK-`RetryConfig`**: Jeder Versuch muss im State, im Audit und im Chat sichtbar sein.
+- **Kein `Event(route=...)`**: Welche Agents laufen, entscheiden die Routing-Regeln schon vor dem Bau des Graphen. Der Graph selbst verzweigt deshalb nicht.
+- Die Schritte vor und nach den Agents (Validierung, Daten, Gates, Routing, menschliche Freigabe) bleiben normaler Code in `Engine.run`.
 
 ---
 
@@ -237,7 +267,7 @@ Zusätzlich gilt ein Gesamt-Timeout für den Workflow. Bei `MODERATE` entfallen 
 
 **Fan-out** bedeutet, mehrere **unabhängige** Analysen gleichzeitig zu starten. **Fan-in** führt die Ergebnisse zusammen.
 
-Projektbeispiel: Weather Risk → parallel **Insurance Impact + Claims Impact + Prevention** → Aggregation (`fan_in`).
+Projektbeispiel: Weather Risk → parallel **Insurance Impact + Claims Impact + Prevention** → Aggregation (`fan_in`). Technisch: ein Tupel von `FunctionNode`s im ADK-`Workflow`, danach ein `JoinNode` (Kapitel 5.1).
 
 - **Warum parallel?** Die drei Agents brauchen dieselben Eingaben, aber nicht die Ergebnisse der anderen. Die Gesamtzeit ist die des langsamsten statt die Summe.
 - **Welcher Vorteil?** Kürzere Latenz. Der Test `test_high_risk_runs_impact_agents_in_parallel_then_review` belegt mindestens drei gleichzeitige Aufrufe.
@@ -504,6 +534,7 @@ Ehrliche Antwort: Für die Aufgabe selbst ist es **nicht zwingend**. Der Nutzen 
 | Bereich | Status |
 |---|---|
 | Workflow mit Kontrollfluss im Code, Routing, Fan-out/Fan-in, Gates, Retry, Timeout, Fallback | **IMPLEMENTED** |
+| Agenten-Phase als ADK-2.x-`Workflow`-Graph (`FunctionNode`, Fan-out, `JoinNode`) | **IMPLEMENTED** |
 | 8 Agents mit strukturierten, validierten Outputs | **IMPLEMENTED** |
 | Workflow State, Audit Trail, strukturierte Logs | **IMPLEMENTED** |
 | Human Approval (persistent, versioniert) | **IMPLEMENTED**; keine Identität, API standardmässig offen, optionales Token (**PROTOTYPE**) |

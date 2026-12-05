@@ -58,7 +58,7 @@ STEP_NAMES = {
 }
 NODE_AGENT = {node: agent for agent, node in AGENT_NODES.items()}
 AGENT_NAMES = {agent: STEP_NAMES[node] for agent, node in AGENT_NODES.items()}
-# Agents of one stage run in parallel (asyncio.gather in team.run_stage).
+# Agents of one stage run in parallel (ADK Workflow fan-out, see adk_team_workflow.py).
 PARALLEL_GROUPS = {
     AGENT_NODES[agent]: stage for stage, agents in STAGES if len(agents) > 1 for agent in agents
 }

@@ -18,6 +18,7 @@ from pydantic import BaseModel, ValidationError
 
 from app import config
 from app.weather_risk import gates, workflow
+from app.weather_risk.adk_team_workflow import graph_outline, run_team_workflow
 from app.weather_risk.chat_events import EventStream
 from app.weather_risk.agents import AGENTS, DEFAULT_QUESTION, build_payload, run_agent
 from app.weather_risk.common import AGENT_LABELS, max_level
@@ -29,7 +30,7 @@ from app.weather_risk.outputs import AGENT_SCHEMAS, OrchestratorResult
 from app.weather_risk.provider import (
     Forecast, WeatherProvider, create_provider, ensure_forecast_is_current, summarize_forecast,
 )
-from app.weather_risk.routing import DEFAULT_RULES, STAGES, RoutingRules, decide_route
+from app.weather_risk.routing import DEFAULT_RULES, RoutingRules, decide_route
 from app.weather_risk.settings import Settings, load_settings
 from app.weather_risk.state import (
     AGENT_FIELDS, AGENT_NODES, AGENT_VERSION, Coordinates, HumanDecision, RequestInfo, Statement,
@@ -109,6 +110,8 @@ class Engine:
         self.raw_forecast: dict | None = None
         self.forecast_problem = ""
         self.fallbacks: set[str] = set()
+        # Results of the agent nodes of the running stage (model or StepFailed), see apply_stage.
+        self.stage_results: dict[str, Any] = {}
         self._started = time.perf_counter()
 
     # ----- building blocks -------------------------------------------------------------
@@ -448,13 +451,16 @@ class Engine:
             uncertainties=state.unknowns[:8] or ["Unsicherheiten siehe Liste der Unbekannten"],
         )
 
-    async def run_stage(self, stage: str, names: list[str]) -> None:
-        """FAN-OUT: independent agents run in parallel. FAN-IN: wait for all, then validate."""
+    def apply_stage(self, stage: str, names: list[str]) -> None:
+        """Stage node after the ADK fan-in: apply the results in a fixed order, then the gate.
+
+        Optional agents fall back to code; a failed required agent stops the workflow.
+        """
         state = self.state
-        state.record("NODE", f"stage:{stage}", "Parallel: " + ", ".join(names))
-        results = await asyncio.gather(*(self.run_agent_node(name) for name in names), return_exceptions=True)
+        state.record("NODE", f"stage:{stage}", "Parallel (ADK-Workflow): " + ", ".join(names))
         failed: list[StepFailed] = []
-        for name, result in zip(names, results):
+        for name in names:
+            result = self.stage_results.pop(name)
             if isinstance(result, StepFailed):
                 if name in OPTIONAL_AGENTS:
                     self.fallbacks.add(name)
@@ -465,8 +471,6 @@ class Engine:
                         state.final_summary_source = "CODE_FALLBACK"
                 else:
                     failed.append(result)
-            elif isinstance(result, BaseException):
-                raise result
             else:
                 self.store(name, result)
         if failed:
@@ -474,6 +478,12 @@ class Engine:
                 state.fail(failure.kind, failure.node, f"Pflicht-Agent fehlgeschlagen: {failure.message}")
             state.workflow_status = "FAILED"
             raise WorkflowStop("Pflicht-Agent fehlgeschlagen")
+        if stage == "analysis" and "weather_risk" in names:
+            self.risk_quality_gate()
+        elif stage == "impact":
+            self.fan_in(names)
+        elif stage == "challenge":
+            self.governance_gate()
 
     def risk_quality_gate(self) -> None:
         with self.node("risk_quality_gate"):
@@ -504,18 +514,12 @@ class Engine:
                     state.human_approval_required = True  # escalate-only
 
     async def run_agents(self) -> None:
+        """The routed agents as an ADK Workflow graph (fan-out, JoinNode, stage nodes)."""
         planned = set(self.state.routing.agents) if self.state.routing else set()
-        for stage, names in STAGES:
-            active = [name for name in names if name in planned]
-            if not active:
-                continue
-            await self.run_stage(stage, active)
-            if stage == "analysis" and "weather_risk" in active:
-                self.risk_quality_gate()
-            elif stage == "impact":
-                self.fan_in(active)
-            elif stage == "challenge":
-                self.governance_gate()
+        if not planned:
+            return
+        self.state.record("NODE", "adk_workflow", " → ".join(graph_outline(planned)))
+        await run_team_workflow(self, planned)
 
     def finalize(self) -> None:
         state = self.state

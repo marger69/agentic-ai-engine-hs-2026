@@ -92,6 +92,19 @@ _TASKS = {
 }
 
 
+# Short role descriptions (ADK ``description``): what the agent is for, in one sentence.
+DESCRIPTIONS = {
+    "weather_data": "Ordnet die gemessenen und prognostizierten Wetterdaten und ihre Qualität ein.",
+    "weather_risk": "Erklärt die regelbasierten Wetter-Risikostufen je Ereignis; ändert sie nicht.",
+    "insurance": "Nennt mögliche Versicherungsrelevanz der geplanten Themen als Hypothese.",
+    "claims": "Schätzt die mögliche Relevanz für das Schadenmanagement; Schadenvolumen bleibt UNKNOWN.",
+    "prevention": "Schlägt allgemeine Präventions- und Vorbereitungsmassnahmen für Menschen vor.",
+    "governance": "Prüft Daten, Unsicherheit, Datenschutz und menschliche Aufsicht; kann nur eskalieren.",
+    "devils_advocate": "Hinterfragt die bisherigen Ergebnisse kritisch und gibt ein verdict ab.",
+    "orchestrator": "Fasst die geprüften Ergebnisse fachlich zusammen; ändert keine Stufen.",
+}
+
+
 @dataclass(frozen=True)
 class AgentSpec:
     name: str
@@ -104,7 +117,7 @@ def _build_agent(name: str) -> AgentSpec:
     agent = LlmAgent(
         name=f"risk_team_{name}",
         model=config.DEFAULT_LLM_MODEL,
-        description=label,
+        description=f"{label}: {DESCRIPTIONS[name]}",
         instruction=f"Du bist der {label}. {_PREAMBLE} Deine Aufgabe: {_TASKS[name]}",
         output_schema=AGENT_SCHEMAS[name],
     )
