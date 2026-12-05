@@ -17,6 +17,7 @@ from mcp import StdioServerParameters
 
 from app import config
 from app.agent_repo.summaryzer_agent.prompt import SUMMARYZER_INSTRUCTION
+from app.agent_repo.summaryzer_agent.tools import count_summary, get_last_summary, save_summary_preference
 
 google_search_agent = LlmAgent(
     name="google_search_agent",
@@ -71,7 +72,11 @@ summaryzer_agent = LlmAgent(
     model=config.DEFAULT_LLM_MODEL,
     description="Summarizes text and uploaded documents.",
     instruction=SUMMARYZER_INSTRUCTION,
+    output_key="last_summary",  # final answer of each turn -> session state
     tools=[
+        save_summary_preference,
+        count_summary,
+        get_last_summary,
         AgentTool(agent=google_search_agent, propagate_grounding_metadata=True),
         AgentTool(agent=url_context_agent),
         AgentTool(agent=weather_agent),
