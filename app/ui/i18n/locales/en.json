@@ -40,6 +40,10 @@
     "summaryzer_agent": {
       "description": "Summarizes texts and documents."
     },
+    "summary_review_agent": {
+      "description": "Summarizes text or a document, has the summary evaluated by an external critique agent (A2A) and revises it up to two times.",
+      "greeting": "Paste a text or upload a TXT, MD or PDF file. I will summarize it and have the summary evaluated by an external critique agent."
+    },
     "weather_risk_agent": {
       "description": "Analyses weather risks for a place and shows possible insurance-relevant impacts, with human approval.",
       "greeting": "Please enter a place (e.g. Bern)."

@@ -40,6 +40,10 @@
     "summaryzer_agent": {
       "description": "Résume des textes et des documents."
     },
+    "summary_review_agent": {
+      "description": "Résume un texte ou un document, fait évaluer le résumé par un agent critique externe (A2A) et le révise jusqu’à deux fois.",
+      "greeting": "Collez un texte ou téléversez un fichier TXT, MD ou PDF. Je le résume et fais évaluer le résumé par un agent critique externe."
+    },
     "weather_risk_agent": {
       "description": "Analyse les risques météorologiques pour un lieu et présente les impacts possibles pertinents pour l'assurance, avec validation humaine.",
       "greeting": "Veuillez saisir un lieu (p. ex. Berne)."

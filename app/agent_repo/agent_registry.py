@@ -11,11 +11,21 @@ Optional display fields understood by the chat UI:
             workflow (POST /api/v1/weather-risk/team/stream) and only shows its validated
             events; the input never reaches an LLM that could steer the workflow.
   greeting  fixed greeting shown when the agent is selected (instead of asking the LLM)
+
+Optional server-side fields:
+  documents      True: the chat accepts one TXT/MD/PDF upload (text extracted, file not stored),
+                 the session is private and in memory (no Memory Bank, no artifact plugin)
+                 and its state is not written to the log.
+  stream_authors only events of these authors reach the chat (a workflow hides the events of
+                 its inner agents, e.g. intermediate summaries and the critique JSON).
 """
 
-from google.adk.agents import LlmAgent
+from google.adk.agents import BaseAgent
+from google.adk.workflow import Workflow
 
 from app.agent_repo.greeting_agent import greeting_agent
+from app.agent_repo.summary_review_agent import summary_review_agent
+from app.agent_repo.summary_review_agent.workflow import WORKFLOW_NAME as SUMMARY_REVIEW_WORKFLOW
 from app.agent_repo.summaryzer_agent import summaryzer_agent
 from app.agent_repo.weather_risk_agent import weather_risk_agent
 
@@ -32,6 +42,20 @@ AGENT_REGISTRY: dict[str, dict] = {
         "label": "Summarizer",
         "description": "Fasst Texte und Dokumente zusammen.",
         "icon": "📄",
+        "documents": True,
+    },
+    "summary_review_agent": {
+        "agent": summary_review_agent,
+        "label": "Summarizer + Critique",
+        "name": "Summarizer + Critique (A2A)",
+        "description": (
+            "Fasst Text oder ein Dokument zusammen, lässt die Zusammenfassung von einem externen "
+            "Critique-Agenten (A2A) bewerten und überarbeitet sie bis zu zweimal."
+        ),
+        "icon": "🧐",
+        "documents": True,
+        "stream_authors": [SUMMARY_REVIEW_WORKFLOW],
+        "greeting": "Füge einen Text ein oder lade eine TXT-, MD- oder PDF-Datei hoch.",
     },
     "weather_risk_agent": {
         "agent": weather_risk_agent,
@@ -48,10 +72,21 @@ AGENT_REGISTRY: dict[str, dict] = {
 }
 
 
-def get_agent(agent_id: str) -> LlmAgent:
-    """Look up an agent by ID. Raises KeyError if not found."""
+def get_agent(agent_id: str) -> BaseAgent | Workflow:
+    """Look up an agent (or workflow) by ID. Raises KeyError if not found."""
     entry = AGENT_REGISTRY[agent_id]
     return entry["agent"]
+
+
+def handles_documents(agent_id: str | None) -> bool:
+    """True for agents with document upload and a private in-memory session."""
+    return bool(AGENT_REGISTRY.get(agent_id or "", {}).get("documents"))
+
+
+def stream_authors(agent_id: str | None) -> set[str] | None:
+    """Authors whose events reach the chat; None means all."""
+    authors = AGENT_REGISTRY.get(agent_id or "", {}).get("stream_authors")
+    return set(authors) if authors else None
 
 
 def list_agents() -> list[dict]:
@@ -70,6 +105,7 @@ def list_agents() -> list[dict]:
             "name": meta.get("name", f"{meta['label']} Agent"),
             "chat_mode": meta.get("chat_mode", "llm"),
             "greeting": meta.get("greeting"),
+            "accepts_files": bool(meta.get("documents")),
         }
         for agent_id, meta in AGENT_REGISTRY.items()
     ]

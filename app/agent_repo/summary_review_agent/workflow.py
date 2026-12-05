@@ -1,0 +1,279 @@
+"""Summarizer + external critique agent (A2A) as an ADK 2.x ``Workflow`` graph.
+
+CODE CONTROLS THE LOOP. THE LLMs ONLY SUMMARIZE AND EVALUATE.
+
+    START → prepare → review_summarizer → record → critique_agent → judge
+    judge ── Event(route="revise") ──→ review_summarizer     (at most MAX_REVISIONS times)
+          └─ Event(route="done") ────→ finalize
+
+* ``prepare`` (FunctionNode): splits the user message into original (uploaded file or pasted
+  text), user instructions and UI language; resets the review state; returns the round-1
+  request, which ADK passes to the summarizer as its node input.
+* ``review_summarizer`` (LlmAgent, ``include_contents="none"``): sees only the request of the
+  current round, not the chat history.
+* ``record`` (FunctionNode): stores the summary of this round in the state.
+* ``critique_agent`` (``RemoteA2aAgent``): sends original + summary to the external agent.
+* ``judge`` (FunctionNode): validates the evaluation, keeps the best version and decides the
+  route. accept → done; revise → next round with the suggestions, until MAX_REVISIONS;
+  critique failed → done, the summary is shown as "not evaluated" and the error is logged.
+* ``finalize`` (FunctionNode): the chat answer – best summary plus a compact evaluation.
+
+Session state (all keys ``review_*``): original, instructions, language, round, summary,
+evaluations (score per round), best (round, summary, score), status, feedback.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+import structlog
+from google.adk.agents import LlmAgent
+from google.adk.events.event import Event
+from google.adk.workflow import START, FunctionNode, Workflow
+from google.genai import types
+
+from app import config
+from app.agent_repo.summary_review_agent import prompt
+from app.agent_repo.summary_review_agent.critique import (
+    CRITIQUE_AGENT_NAME,
+    ORIGINAL_KEY,
+    SUMMARY_KEY,
+    CritiqueResult,
+    build_critique_agent,
+    parse_critique,
+)
+
+logger = structlog.get_logger(__name__)
+
+WORKFLOW_NAME = "summary_review_agent"
+SUMMARIZER_NAME = "review_summarizer"
+MAX_REVISIONS = 2
+MAX_ROUNDS = 1 + MAX_REVISIONS
+FILE_PREFIX = "[File: "
+
+ROUND_KEY = "review_round"
+EVALUATIONS_KEY = "review_evaluations"
+BEST_KEY = "review_best"
+STATUS_KEY = "review_status"
+FEEDBACK_KEY = "review_feedback"
+INSTRUCTIONS_KEY = "review_instructions"
+LANGUAGE_KEY = "review_language"
+
+ACCEPTED, MAX_REACHED, NOT_EVALUATED = "accepted", "max_revisions", "not_evaluated"
+
+
+# ── Input ────────────────────────────────────────────────────────────────
+
+
+def split_user_content(content: Any) -> tuple[str, str, str | None]:
+    """(original, instructions, language) from the user message.
+
+    An uploaded file is the original and the typed text its instructions; without a file the
+    typed text is the original. The response-language hint of the chat is removed and returned
+    as the language code.
+    """
+    from app.handlers.ws_connection_handler import RESPONSE_LANGUAGE_HINTS  # lazy: avoids an import cycle
+
+    files: list[str] = []
+    texts: list[str] = []
+    for part in getattr(content, "parts", None) or []:
+        text = part.text or ""
+        if text.startswith(FILE_PREFIX):
+            files.append(text.split("\n", 1)[1] if "\n" in text else "")
+        elif text:
+            texts.append(text)
+    typed = "\n".join(texts).strip()
+    language = None
+    for code, hint in RESPONSE_LANGUAGE_HINTS.items():
+        if typed.endswith(hint):
+            typed, language = typed[: -len(hint)].strip(), code
+            break
+    if files:
+        return "\n\n".join(item.strip() for item in files).strip(), typed, language
+    return typed, "", language
+
+
+# ── Evaluation bookkeeping ───────────────────────────────────────────────
+
+
+def score_entry(round_no: int, result: CritiqueResult) -> dict:
+    return {"round": round_no, "overall_score": result.overall_score,
+            "criteria": result.criteria.model_dump(), "verdict": result.verdict}
+
+
+def better(candidate: dict, best: dict | None) -> bool:
+    """Accepted beats revise, then higher overall score, then higher faithfulness; ties keep the later round."""
+    if best is None:
+        return True
+    def key(entry: dict) -> tuple:
+        return (entry["verdict"] == "accept", entry["overall_score"], entry["criteria"]["faithfulness"])
+    return key(candidate) >= key(best)
+
+
+def critique_error(ctx: Any) -> str:
+    """The error ADK recorded for the last critique call (no content of the request)."""
+    for event in reversed(ctx.session.events):
+        if event.author == CRITIQUE_AGENT_NAME:
+            return (event.error_message or "invalid answer")[:300]
+    return "no answer"
+
+
+# ── Nodes ────────────────────────────────────────────────────────────────
+
+
+def prepare(ctx: Any, node_input: Any = None) -> str:
+    """Reset the review state for this message and build the round-1 request."""
+    original, instructions, language = split_user_content(node_input or getattr(ctx, "user_content", None))
+    ctx.state[ORIGINAL_KEY] = original
+    ctx.state[INSTRUCTIONS_KEY] = instructions
+    ctx.state[LANGUAGE_KEY] = language
+    ctx.state[ROUND_KEY] = 0
+    ctx.state[SUMMARY_KEY] = ""
+    ctx.state[EVALUATIONS_KEY] = []
+    ctx.state[BEST_KEY] = None
+    ctx.state[STATUS_KEY] = None
+    ctx.state[FEEDBACK_KEY] = None
+    return prompt.first_request(original, instructions, language)
+
+
+def record(ctx: Any, node_input: Any = None) -> None:
+    """Store the summary of this round."""
+    ctx.state[SUMMARY_KEY] = str(node_input or "").strip()
+    ctx.state[ROUND_KEY] = int(ctx.state.get(ROUND_KEY) or 0) + 1
+
+
+def judge(ctx: Any, node_input: Any = None) -> Event:
+    """Keep the best version and route: ``revise`` (next round) or ``done``."""
+    round_no = int(ctx.state.get(ROUND_KEY) or 1)
+    summary = ctx.state.get(SUMMARY_KEY, "")
+    result = parse_critique(node_input)
+    if result is None:
+        logger.warning("Critique agent unavailable; summary not evaluated", round=round_no,
+                       error=critique_error(ctx), critique_url=config.CRITIQUE_AGENT_URL)
+        if ctx.state.get(BEST_KEY) is None:
+            ctx.state[BEST_KEY] = {"round": round_no, "summary": summary, "evaluation": None}
+        ctx.state[STATUS_KEY] = NOT_EVALUATED
+        return Event(route="done")
+
+    entry = score_entry(round_no, result)
+    ctx.state[EVALUATIONS_KEY] = [*(ctx.state.get(EVALUATIONS_KEY) or []), entry]
+    best = ctx.state.get(BEST_KEY)
+    if better(entry, best.get("evaluation") if best else None):
+        ctx.state[BEST_KEY] = {"round": round_no, "summary": summary, "evaluation": entry,
+                               "issues": result.issues}
+    ctx.state[FEEDBACK_KEY] = {"issues": result.issues, "suggestions": result.suggestions}
+    logger.info("Critique received", round=round_no, overall_score=result.overall_score, verdict=result.verdict)
+
+    if result.verdict == "accept":
+        ctx.state[STATUS_KEY] = ACCEPTED
+        return Event(route="done")
+    if round_no >= MAX_ROUNDS:
+        ctx.state[STATUS_KEY] = MAX_REACHED
+        return Event(route="done")
+    request = prompt.revision_request(
+        ctx.state.get(ORIGINAL_KEY, ""), ctx.state.get(INSTRUCTIONS_KEY, ""), ctx.state.get(LANGUAGE_KEY),
+        summary, result.overall_score, result.issues, result.suggestions,
+    )
+    return Event(route="revise", output=request)
+
+
+def finalize(ctx: Any, node_input: Any = None) -> Event:
+    """The chat answer: the best summary and a compact evaluation."""
+    text = render_answer(ctx.state.get(BEST_KEY) or {}, ctx.state.get(EVALUATIONS_KEY) or [],
+                         ctx.state.get(STATUS_KEY), ctx.state.get(LANGUAGE_KEY))
+    return Event(content=types.Content(role="model", parts=[types.Part(text=text)]))
+
+
+# ── Answer ───────────────────────────────────────────────────────────────
+
+LABELS = {
+    "de": {"title": "Bewertung", "by": "Critique-Agent via A2A", "accept": "akzeptiert",
+           "best": "nicht akzeptiert – beste von {n} Versionen", "round": "Version {r} von {n}",
+           "not_evaluated": "nicht evaluiert", "unreachable": "der Critique-Agent war nicht erreichbar",
+           "partial": "weitere Überarbeitung nicht evaluiert, gezeigt wird die beste bewertete Version",
+           "criteria": {"faithfulness": "Treue", "coverage": "Abdeckung", "conciseness": "Prägnanz", "clarity": "Klarheit"},
+           "history": "Verlauf", "issues": "Offene Punkte"},
+    "en": {"title": "Evaluation", "by": "critique agent via A2A", "accept": "accepted",
+           "best": "not accepted – best of {n} versions", "round": "version {r} of {n}",
+           "not_evaluated": "not evaluated", "unreachable": "the critique agent was not reachable",
+           "partial": "further revision not evaluated, showing the best evaluated version",
+           "criteria": {"faithfulness": "Faithfulness", "coverage": "Coverage", "conciseness": "Conciseness", "clarity": "Clarity"},
+           "history": "History", "issues": "Open points"},
+    "fr": {"title": "Évaluation", "by": "agent critique via A2A", "accept": "acceptée",
+           "best": "non acceptée – meilleure de {n} versions", "round": "version {r} sur {n}",
+           "not_evaluated": "non évaluée", "unreachable": "l’agent critique n’était pas joignable",
+           "partial": "révision suivante non évaluée, la meilleure version évaluée est affichée",
+           "criteria": {"faithfulness": "Fidélité", "coverage": "Couverture", "conciseness": "Concision", "clarity": "Clarté"},
+           "history": "Historique", "issues": "Points ouverts"},
+    "ja": {"title": "評価", "by": "A2A 経由の批評エージェント", "accept": "承認",
+           "best": "未承認 – {n} 版のうち最良", "round": "{n} 版中 {r} 版目",
+           "not_evaluated": "未評価", "unreachable": "批評エージェントに接続できませんでした",
+           "partial": "以降の改訂は未評価のため、評価済みの最良版を表示しています",
+           "criteria": {"faithfulness": "忠実性", "coverage": "網羅性", "conciseness": "簡潔性", "clarity": "明瞭性"},
+           "history": "経過", "issues": "残る課題"},
+}
+
+
+def render_answer(best: dict, evaluations: list[dict], status: str | None, language: str | None) -> str:
+    """Markdown: summary, then one compact evaluation block."""
+    labels = LABELS.get(language or "", LABELS["de"])
+    summary = best.get("summary") or ""
+    evaluation = best.get("evaluation")
+    if evaluation is None:
+        return f"{summary}\n\n---\n**{labels['title']}:** ⚠️ {labels['not_evaluated']} – {labels['unreachable']}."
+
+    rounds = len(evaluations)
+    if status == ACCEPTED:
+        verdict = f"✅ {labels['accept']}"
+    elif status == NOT_EVALUATED:
+        verdict = f"⚠️ {labels['partial']}"
+    else:
+        verdict = f"⚠️ {labels['best'].format(n=rounds)}"
+    criteria = " · ".join(f"{labels['criteria'][name]} {value}" for name, value in evaluation["criteria"].items())
+    lines = [
+        summary, "", "---",
+        f"**{labels['title']}** ({labels['by']}): **{evaluation['overall_score']}/10** · {verdict} · "
+        f"{labels['round'].format(r=best['round'], n=rounds)}",
+        criteria,
+    ]
+    if rounds > 1:
+        lines.append(f"{labels['history']}: " + " → ".join(f"{e['overall_score']}/10" for e in evaluations))
+    if status != ACCEPTED and best.get("issues"):
+        lines.append(f"{labels['issues']}: " + "; ".join(best["issues"][:2]))
+    return "\n".join(lines)
+
+
+# ── Graph ────────────────────────────────────────────────────────────────
+
+
+def build_review_summarizer(model: Any = None) -> LlmAgent:
+    """The summarizer node: no tools, only the request of the current round."""
+    return LlmAgent(
+        name=SUMMARIZER_NAME,
+        model=model or config.DEFAULT_LLM_MODEL,
+        description="Summarizes an original text and revises the summary with reviewer feedback.",
+        instruction=prompt.REVIEW_SUMMARIZER_INSTRUCTION,
+        include_contents="none",
+    )
+
+
+def build_review_workflow(
+    summarizer_model: Any = None,
+    critique_url: str | None = None,
+    http_client: httpx.AsyncClient | None = None,
+) -> Workflow:
+    """The graph; model, URL and HTTP client can be replaced (tests use fakes, no network)."""
+    summarizer = build_review_summarizer(summarizer_model)
+    critique = build_critique_agent(critique_url, http_client)
+    judge_node = FunctionNode(func=judge, name="judge")
+    return Workflow(
+        name=WORKFLOW_NAME,
+        description="Summarizes a text, has it evaluated by an external critique agent (A2A) and "
+                    "revises it up to two times; code decides the loop and the best version.",
+        edges=[
+            (START, FunctionNode(func=prepare, name="prepare"), summarizer,
+             FunctionNode(func=record, name="record"), critique, judge_node),
+            (judge_node, {"revise": summarizer, "done": FunctionNode(func=finalize, name="finalize")}),
+        ],
+    )

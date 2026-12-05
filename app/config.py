@@ -47,6 +47,13 @@ DEFAULT_AGENT_ID: str = os.getenv("DEFAULT_AGENT_ID", "greeting_agent")
 # gemini-3.5-flash is the newest Flash available in europe-west3).
 DEFAULT_LLM_MODEL: str = os.getenv("DEFAULT_LLM_MODEL", "gemini-3.5-flash")
 
+# External critique agent (A2A) used by the "Summarizer + Critique" workflow. Base URL of the
+# agent; its Agent Card is read from <url>/.well-known/agent-card.json. The key is sent in the
+# X-API-Key header (keep it in .env or Secret Manager, never in the repository).
+CRITIQUE_AGENT_URL: str = os.getenv("CRITIQUE_AGENT_URL", "http://localhost:7860")
+CRITIQUE_API_KEY: str = os.getenv("CRITIQUE_API_KEY", "")
+CRITIQUE_TIMEOUT_SECONDS: float = float(os.getenv("CRITIQUE_TIMEOUT_SECONDS", "60"))
+
 # Embedding model for Memory Bank similarity search. gemini-embedding-2 is not served
 # in single EU regions, only via the "eu" multi-region endpoint (processing stays in the EU).
 # Only applied when the Agent Runtime is created — an existing one keeps its model.

@@ -7,6 +7,7 @@ import json
 import structlog
 from fastapi import WebSocket, WebSocketDisconnect
 
+from app.agent_repo import handles_documents
 from app.config import DEFAULT_AGENT_ID
 from app.agent_repo.summaryzer_agent.documents import MAX_TEXT_CHARS, extract_document
 from app.handlers.agent_team_handler import AgentTeamHandler
@@ -158,7 +159,7 @@ class WebSocketConnectionHandler:
             await ws.send_json({"type": "error", "author": "system", "content": "Empty message."})
             return
 
-        if handler.agent_id == "summaryzer_agent":
+        if handles_documents(handler.agent_id):
             try:
                 if len(user_message) > MAX_TEXT_CHARS:
                     raise ValueError("Text exceeds 200,000 characters.")
@@ -166,7 +167,8 @@ class WebSocketConnectionHandler:
             except ValueError as e:
                 await ws.send_json({"type": "error", "author": "system", "content": str(e)})
                 return
-            logger.info("Summarizer message received", connection_id=connection_id, file_count=len(file_parts))
+            logger.info("Document agent message received", connection_id=connection_id,
+                        agent_id=handler.agent_id, file_count=len(file_parts))
             user_message = with_language_hint(user_message, data.get("ui_language"))
             async for event_data in handler.stream_agent_response(user_message, files=file_parts):
                 await ws.send_json(event_data)

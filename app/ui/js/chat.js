@@ -113,6 +113,18 @@ function isWorkflowAgent(agentId) {
   return !!(meta && meta.chat_mode === "workflow");
 }
 
+/** Agents with a fixed greeting in the registry: greet without an LLM call (no cost, no review run). */
+function hasFixedGreeting(agentId) {
+  var meta = agents.find(function (a) { return a.id === agentId; });
+  return !!(meta && (meta.chat_mode === "workflow" || meta.greeting));
+}
+
+/** Agents that accept one TXT/MD/PDF upload (registry flag "documents"). */
+function acceptsFiles(agentId) {
+  var meta = agents.find(function (a) { return a.id === agentId; });
+  return !!(meta && meta.accepts_files);
+}
+
 function showWorkflowGreeting(agentId) {
   var meta = agents.find(function (a) { return a.id === agentId; });
   appendMessage("agent", function () { return agentName(meta); }, function () {
@@ -141,9 +153,9 @@ function highlightAgent(agentId) {
   for (const li of agentListEl.children) {
     li.classList.toggle("active", li.dataset.agentId === agentId);
   }
-  // Show file upload only for the summarizer agent
-  uploadBtn.style.display = (agentId === "summaryzer_agent") ? "" : "none";
-  uploadHelp.style.display = (agentId === "summaryzer_agent") ? "" : "none";
+  // Show file upload only for document agents (Summarizer, Summarizer + Critique)
+  uploadBtn.style.display = acceptsFiles(agentId) ? "" : "none";
+  uploadHelp.style.display = acceptsFiles(agentId) ? "" : "none";
   // Data source / scenario only for the workflow agent
   var workflow = isWorkflowAgent(agentId);
   document.getElementById("wr-options").hidden = !workflow;
@@ -451,7 +463,7 @@ function handleServerMessage(data) {
         selectAgent(target);
         return;
       }
-      if (isWorkflowAgent(data.agent_id)) { showWorkflowGreeting(data.agent_id); return; }
+      if (hasFixedGreeting(data.agent_id)) { showWorkflowGreeting(data.agent_id); return; }
       typingEl.classList.add("visible");
       sendBtn.disabled = true;
       userInput.disabled = true;
@@ -467,8 +479,8 @@ function handleServerMessage(data) {
         return I18n.t("agents.switched", { name: agentMeta ? agentName(agentMeta) : data.agent_id });
       });
 
-      // Workflow agent: fixed greeting, no LLM call
-      if (isWorkflowAgent(data.agent_id)) { showWorkflowGreeting(data.agent_id); return; }
+      // Fixed greeting (workflow agents, Summarizer + Critique): no LLM call
+      if (hasFixedGreeting(data.agent_id)) { showWorkflowGreeting(data.agent_id); return; }
 
       typingEl.classList.add("visible");
       sendBtn.disabled = true;
@@ -791,7 +803,7 @@ fileInput.addEventListener("change", function () {
   fileReadInProgress = true;
   uploadBtn.disabled = true;
   reader.onload = function () {
-    if (selectedAgentId !== "summaryzer_agent" || generation !== fileReadGeneration) return;
+    if (!acceptsFiles(selectedAgentId) || generation !== fileReadGeneration) return;
     pendingFiles = [{
       name: file.name,
       size: file.size,
@@ -862,7 +874,7 @@ modalConfirm.addEventListener("click", function () {
   ws.send(JSON.stringify({ action: "new_session" }));
   chatContainer.innerHTML = "";
   appendMessage("system", function () { return I18n.t("chat.system"); }, function () { return I18n.t("chat.new_session_started"); });
-  if (isWorkflowAgent(selectedAgentId)) showWorkflowGreeting(selectedAgentId);
+  if (hasFixedGreeting(selectedAgentId)) showWorkflowGreeting(selectedAgentId);
 });
 
 confirmModal.addEventListener("click", function (e) {

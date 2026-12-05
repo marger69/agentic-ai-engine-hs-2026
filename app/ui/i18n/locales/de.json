@@ -40,6 +40,10 @@
     "summaryzer_agent": {
       "description": "Fasst Texte und Dokumente zusammen."
     },
+    "summary_review_agent": {
+      "description": "Fasst Text oder ein Dokument zusammen, lässt die Zusammenfassung von einem externen Critique-Agenten (A2A) bewerten und überarbeitet sie bis zu zweimal.",
+      "greeting": "Füge einen Text ein oder lade eine TXT-, MD- oder PDF-Datei hoch. Ich fasse ihn zusammen und lasse die Zusammenfassung von einem externen Critique-Agenten bewerten."
+    },
     "weather_risk_agent": {
       "description": "Analysiert Wetterrisiken für einen Ort und zeigt mögliche versicherungsrelevante Auswirkungen mit menschlicher Freigabe.",
       "greeting": "Bitte gib einen Ort ein (z. B. Bern)."

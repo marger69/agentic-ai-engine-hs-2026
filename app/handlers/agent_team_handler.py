@@ -9,7 +9,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai.types import Content, Part
 
 from app import config
-from app.agent_repo import get_agent
+from app.agent_repo import get_agent, handles_documents, stream_authors
 from app.handlers.agent_team_app import create_agent_app
 from app.handlers.session_handler import SessionHandler
 from app.context.artifacts.artifact_service_handler import artifact_service_handler
@@ -31,11 +31,9 @@ class AgentTeamHandler:
         """Set up a runner for *agent_id*, reusing any existing session."""
         try:
             agent = get_agent(agent_id)
-            agent_app = create_agent_app(agent)
-            session_handler = (
-                self._private_session_handler if agent_id == "summaryzer_agent"
-                else self._session_handler
-            )
+            documents = handles_documents(agent_id)
+            agent_app = create_agent_app(agent, documents=documents)
+            session_handler = self._private_session_handler if documents else self._session_handler
 
             session = await session_handler.get_or_create_session(
                 app_name=agent_app.name,
@@ -50,7 +48,7 @@ class AgentTeamHandler:
                 session_service=session_handler.service,
                 artifact_service=artifact_service_handler.service,
             )
-            if agent_id != "summaryzer_agent" and memory_bank_handler.service is not None:
+            if not documents and memory_bank_handler.service is not None:
                 runner_kwargs["memory_service"] = memory_bank_handler.service
 
             self.runner = Runner(**runner_kwargs)
@@ -84,12 +82,10 @@ class AgentTeamHandler:
         if not self.agent_id:
             raise ValueError("No agent is currently active.")
         agent = get_agent(self.agent_id)
-        agent_app = create_agent_app(agent)
-        session_handler = (
-            self._private_session_handler if self.agent_id == "summaryzer_agent"
-            else self._session_handler
-        )
-        if self.agent_id == "summaryzer_agent" and self.session_id:
+        documents = handles_documents(self.agent_id)
+        agent_app = create_agent_app(agent, documents=documents)
+        session_handler = self._private_session_handler if documents else self._session_handler
+        if documents and self.session_id:
             await session_handler.service.delete_session(
                 app_name=agent_app.name,
                 user_id=config.USER_ID,
@@ -105,7 +101,7 @@ class AgentTeamHandler:
             session_service=session_handler.service,
             artifact_service=artifact_service_handler.service,
         )
-        if self.agent_id != "summaryzer_agent" and memory_bank_handler.service is not None:
+        if not documents and memory_bank_handler.service is not None:
             runner_kwargs["memory_service"] = memory_bank_handler.service
         self.runner = Runner(**runner_kwargs)
         logger.info("Created new session", agent_id=self.agent_id, session_id=self.session_id)
@@ -159,10 +155,8 @@ class AgentTeamHandler:
     async def _log_session(self) -> None:
         """Fetch the current session and log it in a structured way."""
         try:
-            session_handler = (
-                self._private_session_handler if self.agent_id == "summaryzer_agent"
-                else self._session_handler
-            )
+            documents = handles_documents(self.agent_id)
+            session_handler = self._private_session_handler if documents else self._session_handler
             session = await session_handler.service.get_session(
                 app_name=f"{self.agent_id}_app",
                 user_id=config.USER_ID,
@@ -177,7 +171,8 @@ class AgentTeamHandler:
                 user_id=session.user_id,
                 event_count=len(session.events),
                 state_keys=list(session.state.keys()),
-                state=session.state,
+                # Document agents keep the user's text in the state: never log its content.
+                state="<omitted>" if documents else session.state,
                 last_update_time=session.last_update_time,
             )
         except Exception:
@@ -235,6 +230,7 @@ class AgentTeamHandler:
             raise RuntimeError("Agent team runner has not been created yet.")
 
         user_message = self._build_user_content(user_query, files)
+        visible_authors = stream_authors(self.agent_id)
 
         try:
             async for event in self.runner.run_async(
@@ -242,6 +238,8 @@ class AgentTeamHandler:
                 session_id=self.session_id,
                 new_message=user_message,
             ):
+                if visible_authors is not None and event.author not in visible_authors:
+                    continue  # e.g. intermediate summaries and the critique JSON of a workflow
                 # Extract text from event content parts
                 if event.content and event.content.parts:
                     text = "".join(

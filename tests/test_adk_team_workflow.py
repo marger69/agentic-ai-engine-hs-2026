@@ -4,6 +4,7 @@ No LLM and no weather API: agents are ``FakeRunner``, the weather data is SIMULA
 """
 
 import asyncio
+import inspect
 
 from google.adk.workflow import START, FunctionNode, JoinNode, Workflow
 
@@ -11,7 +12,6 @@ from app.weather_risk import adk_team_workflow as graph
 from app.weather_risk import team
 from app.weather_risk.agents import AGENTS
 from app.weather_risk.routing import ALL_AGENTS
-from app.weather_risk.state import RequestInfo
 from tests.test_weather_risk_team import FakeRunner, run_scenario, statuses
 
 
@@ -142,4 +142,6 @@ def test_failure_of_an_optional_agent_arrives_as_event_output_and_uses_the_fallb
 
 
 def test_no_side_channel_between_the_nodes():
-    assert not hasattr(team.Engine(team.create_state(RequestInfo(place="Bern"))), "stage_results")
+    # the nodes hand results over only via ADK event output, not via a shared engine dict
+    source = inspect.getsource(graph) + inspect.getsource(team.Engine)
+    assert "stage_results" not in source

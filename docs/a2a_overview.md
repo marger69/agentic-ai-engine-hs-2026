@@ -97,7 +97,23 @@ critique = RemoteA2aAgent(name="critique_agent",
 - `agent_card`: `AgentCard` oder URL/Pfad; `httpx_client` (für eigene Header wie `X-API-Key`),
   `timeout` (Default **600 s**, `_remote_a2a_agent.py:113`), `use_legacy=True` (Default).
 - Ist ein `BaseAgent` und lässt sich damit wie jeder Agent verwenden (als Sub-Agent, `AgentTool`
-  oder Workflow-Node – Letzteres wird in Schritt 5 im Code geprüft).
+  oder Workflow-Node). Als Node im Projekt geprüft (Probelauf in ADK 2.14.1 und 2.15.0):
+  - `BaseAgent` ist in ADK 2.x ein `BaseNode` (`google/adk/agents/base_agent.py:126`); ein
+    Agent-Node **ignoriert `node_input`** (`BaseAgent._run_impl`, `base_agent.py:378`).
+  - Ohne Weiteres schickt er die Session-Historie (`_construct_message_parts_from_session`).
+    `context_builder=(ctx, name, converter) -> (parts, context_id)` (`_remote_a2a_agent.py:748`)
+    ersetzt das: das Projekt sendet genau eine Nachricht `<ORIGINAL>…<SUMMARY>…` aus dem State.
+  - Erfolg: der nächste Node erhält den Antworttext (JSON) als `node_input`. Fehler
+    (nicht erreichbar, Timeout, 401): **keine Exception**, sondern ein Event mit `error_message`;
+    der nächste Node erhält `None`.
+  - Eigene Header (z. B. `X-API-Key`) über
+    `a2a_client_factory=ClientFactory(ClientConfig(httpx_client=…))`; `httpx_client=` ist deprecated.
+
+**Schleifen im Graphen** (`google/adk/workflow/_graph.py`): Kanten mit Route
+(`{"revise": node, "done": node}` bzw. `Edge(route=…)`); ein `FunctionNode` gibt
+`Event(route=…, output=…)` zurück. Zyklen sind erlaubt, solange sie eine bedingte Kante enthalten
+(`_detect_unconditional_cycles` in `workflow/utils/_graph_validation.py`). Ein `LlmAgent` als Node
+(Default `single_turn`) übernimmt `node_input` als Benutzernachricht (`_llm_agent_wrapper.py:344-374`).
 
 ## 7. Ablauf im Projekt (Ziel von Schritt 5)
 
@@ -135,3 +151,11 @@ sequenceDiagram
    für 1.x passen nicht.
 5. **Version/Beispiele in der Card:** `to_a2a` hat keinen Parameter für `version` oder
    Skill-`examples`; dafür muss eine eigene `AgentCard` übergeben werden.
+6. **Card-URL nur `https` oder Loopback:** `RemoteA2aAgent` lehnt
+   `http://<anderer Host>/.well-known/agent-card.json` ab („must use https, or http on a loopback
+   host“) – Docker lokal über `http://localhost:7860`, Hugging Face über `https`.
+7. **`httpx_client` deprecated:** Doku-Beispiele übergeben `httpx_client=`; laut Code-Docstring
+   ist `a2a_client_factory` der vorgesehene Weg.
+8. **Agent als Workflow-Node:** Doku beschreibt `node_input`-Weitergabe allgemein; im Code nutzt
+   nur `LlmAgent` (`single_turn`) das `node_input`, `RemoteA2aAgent` liest die Session bzw. den
+   `context_builder`.

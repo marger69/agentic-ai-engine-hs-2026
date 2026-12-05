@@ -40,6 +40,10 @@
     "summaryzer_agent": {
       "description": "テキストや文書を要約します。"
     },
+    "summary_review_agent": {
+      "description": "テキストまたは文書を要約し、外部の批評エージェント（A2A）に要約を評価させ、最大2回まで改訂します。",
+      "greeting": "テキストを貼り付けるか、TXT・MD・PDF ファイルをアップロードしてください。要約を作成し、外部の批評エージェントに評価させます。"
+    },
     "weather_risk_agent": {
       "description": "地点の気象リスクを分析し、保険に関係しうる影響を人による承認付きで示します。",
       "greeting": "地名を入力してください（例: ベルン）。"
