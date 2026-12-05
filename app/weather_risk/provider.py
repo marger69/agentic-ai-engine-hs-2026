@@ -93,7 +93,9 @@ class WeatherProvider(Protocol):
     name: str
     origin: Literal["REAL", "SIMULATED"]
 
-    async def get_current_weather(self, place: str) -> dict: ...
+    async def get_current_weather(
+        self, place: str, latitude: float | None = None, longitude: float | None = None,
+    ) -> dict: ...
     async def get_forecast(self, latitude: float, longitude: float) -> dict: ...
     async def get_historical_weather(self, latitude: float, longitude: float, day: date) -> dict: ...
 
@@ -104,8 +106,10 @@ class McpWeatherProvider:
     name = "Open-Meteo via MCP"
     origin: Literal["REAL", "SIMULATED"] = "REAL"
 
-    async def get_current_weather(self, place: str) -> dict:
-        return await workflow.fetch_weather(place)
+    async def get_current_weather(
+        self, place: str, latitude: float | None = None, longitude: float | None = None,
+    ) -> dict:
+        return await workflow.fetch_weather(place, latitude, longitude)
 
     async def get_forecast(self, latitude: float, longitude: float) -> dict:
         return await workflow.call_weather_tool(

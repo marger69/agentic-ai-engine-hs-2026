@@ -64,6 +64,14 @@ def classify(exc: Exception, role: str) -> str:
     return {"agent": "LLM_UNAVAILABLE", "ml": "ML_MODEL_FAILURE"}.get(role, "PROVIDER_UNAVAILABLE")
 
 
+def near(request: RequestInfo) -> dict:
+    """Coordinates of a place chosen in the place search, to resolve ambiguous Swiss names."""
+    location = request.location
+    if location is None or location.country != "CH":
+        return {}
+    return {"latitude": location.latitude, "longitude": location.longitude}
+
+
 def input_problem(place: str, question: str = "") -> str | None:
     """The input validation rule (step "input_validation"); None means the input is valid.
 
@@ -186,14 +194,19 @@ class Engine:
             if problem:
                 raise self.stop("FAILED", "INVALID_INPUT", "input_validation", problem)
             state.request.place, state.request.question = place, question
-            state.record("NODE", "input_validation", f"Ort='{place}'; Datenquelle={state.request.provider}")
+            chosen = state.request.location
+            state.record(
+                "NODE", "input_validation",
+                f"Ort='{place}'; Datenquelle={state.request.provider}"
+                + (f"; Ortssuche={chosen.name}/{chosen.country} ({chosen.latitude:.4f}, {chosen.longitude:.4f})" if chosen else ""),
+            )
 
     async def fetch_weather(self) -> None:
         state = self.state
         with self.node("fetch_weather"):
             try:
                 self.raw_current = await self.attempt(
-                    "fetch_weather", lambda: self.provider.get_current_weather(state.request.place),
+                    "fetch_weather", lambda: self.provider.get_current_weather(state.request.place, **near(state.request)),
                     timeout=self.settings.provider_timeout_seconds, role="provider",
                 )
             except StepFailed as exc:

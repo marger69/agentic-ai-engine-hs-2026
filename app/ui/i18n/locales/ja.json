@@ -51,7 +51,7 @@
     "system": "システム",
     "thinking": "エージェントが考えています",
     "placeholder": "メッセージを入力または貼り付けてください …",
-    "placeholder_place": "地名を入力してください（例: ベルン）",
+    "placeholder_place": "地名を入力してください（例: ベルン）。@ で地名を検索できます",
     "send": "送信",
     "attach": "ファイルを添付",
     "upload_help": "UTF-8 の TXT／MD ファイル、またはテキストベースの PDF を 1 つアップロードしてください（最大 2 MiB、200,000 文字、PDF は最大 50 ページ）。",
@@ -350,7 +350,8 @@
     "HTTP": "サーバーエラーです（HTTP {status}）。",
     "LOAD_FAILED": "ワークフローを読み込めませんでした: {message}",
     "REFRESH_FAILED": "ステータスを再読み込みできませんでした: {message}",
-    "WORKFLOW_RUNNING": "ワークフローはまだ実行中です。"
+    "WORKFLOW_RUNNING": "ワークフローはまだ実行中です。",
+    "GEOCODING_UNAVAILABLE": "現在地名検索を利用できません。"
   },
   "translation": {
     "from": {
@@ -367,5 +368,15 @@
     "show_translation": "翻訳を表示",
     "pending_short": "翻訳中…",
     "unavailable_short": "翻訳できません – 原文"
+  },
+  "places": {
+    "list_label": "地名の候補",
+    "recent": "最近選択した地名",
+    "loading": "地名を検索しています…",
+    "no_results": "地名が見つかりません",
+    "unavailable": "現在地名検索を利用できません。地名を直接入力してください。",
+    "hint": "地名を入力してください（2文字以上）",
+    "outside_ch": "スイス国外のため分析できません",
+    "first_only": "複数の地名が選択されています。最初の地名のみ分析します：{place}。"
   }
 }

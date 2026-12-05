@@ -138,10 +138,19 @@ const WeatherRiskChat = (function () {
     }
   }
 
-  /** Start a workflow for the place typed into the chat. Resolves when the run has ended. */
-  function start(place) {
+  /**
+   * Start a workflow for the place typed into the chat. Resolves when the run has ended.
+   * extra: { question, locations } from the place search (chips with coordinates).
+   */
+  function start(place, extra) {
     // output_language: agent free texts of this run are written in the current UI language.
-    const body = { place: place, question: "", output_language: I18n.language };
+    const body = { place: place, question: (extra && extra.question) || "", output_language: I18n.language };
+    if (extra && extra.locations && extra.locations.length) {
+      body.locations = extra.locations.slice(0, 5).map((l) => ({
+        name: l.name, admin1: l.admin1 || null, country: l.country,
+        latitude: l.latitude, longitude: l.longitude, timezone: l.timezone || null,
+      }));
+    }
     const source = $("wr-source") ? $("wr-source").value : "";
     if (source) body.data_source = source;
     if (source === "simulated") body.scenario = $("wr-scenario").value;

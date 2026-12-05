@@ -94,12 +94,26 @@ class Coordinates(BaseModel):
 OutputLanguage = Literal["de", "en", "fr", "ja"]
 
 
+class LocationRef(BaseModel):
+    """A place chosen in the chat's place search (chip): name, region and coordinates."""
+
+    name: str = Field(min_length=1, max_length=100)
+    admin1: str | None = Field(default=None, max_length=100)
+    country: str = Field(pattern=r"^[A-Z]{2}$")
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    timezone: str | None = Field(default=None, max_length=60)
+
+
 class RequestInfo(BaseModel):
     place: str
     question: str = ""
     provider: Literal["mcp", "simulated"] = "mcp"
     scenario: str = "calm"
     output_language: OutputLanguage = "de"
+    # Set when the place was chosen from the place search: its coordinates resolve
+    # ambiguous Swiss place names (e.g. two places called "Wil").
+    location: LocationRef | None = None
 
 
 class NodeRecord(BaseModel):

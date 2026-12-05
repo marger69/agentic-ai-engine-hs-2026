@@ -27,29 +27,48 @@ const I18n = (function () {
   // (de → Germany, en → United Kingdom, fr → France, ja → Japan). The flags are inline SVG:
   // flag emojis are not rendered on Windows.
   const ENDONYMS = { de: "Deutsch", en: "English", fr: "Français", ja: "日本語" };
+  // Flags as inline SVG, by ISO country code (also used by the place search).
   const FLAGS = {
-    de: '<svg viewBox="0 0 5 3" preserveAspectRatio="xMidYMid slice"><rect width="5" height="1" fill="#000"/>'
+    DE: '<svg viewBox="0 0 5 3" preserveAspectRatio="xMidYMid slice"><rect width="5" height="1" fill="#000"/>'
       + '<rect y="1" width="5" height="1" fill="#DD0000"/><rect y="2" width="5" height="1" fill="#FFCE00"/></svg>',
-    en: '<svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice"><clipPath id="flag-uk-t">'
+    GB: '<svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice"><clipPath id="flag-uk-t">'
       + '<path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v-15 h30 z"/></clipPath>'
       + '<rect width="60" height="30" fill="#012169"/>'
       + '<path d="M0,0 L60,30 M60,0 L0,30" stroke="#fff" stroke-width="6"/>'
       + '<path d="M0,0 L60,30 M60,0 L0,30" clip-path="url(#flag-uk-t)" stroke="#C8102E" stroke-width="4"/>'
       + '<path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/>'
       + '<path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></svg>',
-    fr: '<svg viewBox="0 0 3 2" preserveAspectRatio="xMidYMid slice"><rect width="1" height="2" fill="#002654"/>'
+    FR: '<svg viewBox="0 0 3 2" preserveAspectRatio="xMidYMid slice"><rect width="1" height="2" fill="#002654"/>'
       + '<rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#CE1126"/></svg>',
-    ja: '<svg viewBox="0 0 3 2" preserveAspectRatio="xMidYMid slice"><rect width="3" height="2" fill="#fff"/>'
+    JP: '<svg viewBox="0 0 3 2" preserveAspectRatio="xMidYMid slice"><rect width="3" height="2" fill="#fff"/>'
       + '<circle cx="1.5" cy="1" r="0.6" fill="#BC002D"/></svg>',
+    CH: '<svg viewBox="-8 0 48 32" preserveAspectRatio="xMidYMid slice"><rect x="-8" width="48" height="32" fill="#DA291C"/>'
+      + '<path d="M13 6h6v7h7v6h-7v7h-6v-7H6v-6h7z" fill="#fff"/></svg>',
+    IT: '<svg viewBox="0 0 3 2" preserveAspectRatio="xMidYMid slice"><rect width="1" height="2" fill="#009246"/>'
+      + '<rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#CE2B37"/></svg>',
+    AT: '<svg viewBox="0 0 9 6" preserveAspectRatio="xMidYMid slice"><rect width="9" height="6" fill="#C8102E"/>'
+      + '<rect y="2" width="9" height="2" fill="#fff"/></svg>',
   };
+  const LANGUAGE_FLAGS = { de: "DE", en: "GB", fr: "FR", ja: "JP" };
+
+  /** A decorative country flag; unknown countries get their code as a small badge. */
+  function countryFlag(code) {
+    const span = document.createElement("span");
+    span.className = "lang-flag";
+    span.setAttribute("aria-hidden", "true");
+    span.dataset.country = code;
+    if (FLAGS[code]) span.innerHTML = FLAGS[code]; // static, trusted markup from this file
+    else {
+      span.classList.add("flag-code");
+      span.textContent = String(code || "?").slice(0, 2);
+    }
+    return span;
+  }
 
   /** A decorative flag (aria-hidden: the language name is the accessible text). */
   function flag(lang) {
-    const span = document.createElement("span");
-    span.className = "lang-flag";
+    const span = countryFlag(LANGUAGE_FLAGS[lang]);
     span.dataset.flag = lang;
-    span.setAttribute("aria-hidden", "true");
-    span.innerHTML = FLAGS[lang]; // static, trusted markup from this file
     return span;
   }
   const TIME_ZONE = "Europe/Zurich";
@@ -288,7 +307,7 @@ const I18n = (function () {
   }
 
   return {
-    init, t, has, msg, label, agentName, bind, setLanguage, initialLanguage, formatNumber, formatDateTime,
+    init, t, has, msg, label, countryFlag, agentName, bind, setLanguage, initialLanguage, formatNumber, formatDateTime,
     formatSeconds, onChange: (fn) => listeners.push(fn),
     get language() { return language; }, SUPPORTED, ENDONYMS, LOCALES,
   };

@@ -51,7 +51,7 @@
     "system": "System",
     "thinking": "Agent is thinking",
     "placeholder": "Type or paste your message …",
-    "placeholder_place": "Enter a place, e.g. Bern",
+    "placeholder_place": "Enter a place, e.g. Bern – or @ to search places",
     "send": "Send",
     "attach": "Attach file",
     "upload_help": "Upload one UTF-8 TXT or MD file, or a text-based PDF (max. 2 MiB, 200,000 characters; PDF max. 50 pages).",
@@ -350,7 +350,8 @@
     "HTTP": "Server error (HTTP {status}).",
     "LOAD_FAILED": "Workflow could not be loaded: {message}",
     "REFRESH_FAILED": "Status could not be reloaded: {message}",
-    "WORKFLOW_RUNNING": "The workflow is still running."
+    "WORKFLOW_RUNNING": "The workflow is still running.",
+    "GEOCODING_UNAVAILABLE": "Place search currently unavailable."
   },
   "translation": {
     "from": {
@@ -367,5 +368,15 @@
     "show_translation": "Show translation",
     "pending_short": "Translating …",
     "unavailable_short": "Translation unavailable – original"
+  },
+  "places": {
+    "list_label": "Place suggestions",
+    "recent": "Recently chosen",
+    "loading": "Searching places …",
+    "no_results": "No place found",
+    "unavailable": "Place search currently unavailable – type the place directly.",
+    "hint": "Type a place name (2 or more characters)",
+    "outside_ch": "outside Switzerland – cannot be analysed",
+    "first_only": "Several places chosen – only the first is analysed: {place}."
   }
 }

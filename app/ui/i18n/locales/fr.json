@@ -51,7 +51,7 @@
     "system": "Système",
     "thinking": "L'agent réfléchit",
     "placeholder": "Saisissez ou collez votre message …",
-    "placeholder_place": "Saisissez un lieu, p. ex. Berne",
+    "placeholder_place": "Saisissez un lieu, p. ex. Berne – ou @ pour rechercher",
     "send": "Envoyer",
     "attach": "Joindre un fichier",
     "upload_help": "Téléversez un fichier TXT ou MD en UTF-8, ou un PDF textuel (max. 2 Mio, 200 000 caractères ; PDF max. 50 pages).",
@@ -350,7 +350,8 @@
     "HTTP": "Erreur du serveur (HTTP {status}).",
     "LOAD_FAILED": "Le workflow n'a pas pu être chargé : {message}",
     "REFRESH_FAILED": "Le statut n'a pas pu être rechargé : {message}",
-    "WORKFLOW_RUNNING": "Le workflow est encore en cours."
+    "WORKFLOW_RUNNING": "Le workflow est encore en cours.",
+    "GEOCODING_UNAVAILABLE": "Recherche de lieux actuellement indisponible."
   },
   "translation": {
     "from": {
@@ -367,5 +368,15 @@
     "show_translation": "Afficher la traduction",
     "pending_short": "Traduction …",
     "unavailable_short": "Traduction indisponible – original"
+  },
+  "places": {
+    "list_label": "Suggestions de lieux",
+    "recent": "Choisis récemment",
+    "loading": "Recherche de lieux …",
+    "no_results": "Aucun lieu trouvé",
+    "unavailable": "Recherche de lieux actuellement indisponible – saisissez le lieu directement.",
+    "hint": "Saisissez un nom de lieu (2 caractères min.)",
+    "outside_ch": "hors de Suisse – analyse impossible",
+    "first_only": "Plusieurs lieux choisis – seul le premier est analysé : {place}."
   }
 }

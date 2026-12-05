@@ -17,7 +17,7 @@ from app.weather_risk import service, team, translation, workflow
 from app.weather_risk.chat_events import EventStream, WorkflowEvent, replay
 from app.weather_risk.settings import Settings, load_settings
 from app.weather_risk.simulated import SCENARIOS, resolve_place
-from app.weather_risk.state import OutputLanguage, RequestInfo, WeatherRiskWorkflowState
+from app.weather_risk.state import LocationRef, OutputLanguage, RequestInfo, WeatherRiskWorkflowState
 from app.weather_risk.storage import Store, StoreConflict, StoreNotFound, configured_store
 from app.weather_risk.workflow import WorkflowResult, analyze
 
@@ -46,6 +46,9 @@ class TeamAnalysisRequest(AnalysisRequest):
     scenario: str = "calm"
     # Language of the agents' free text (summary, evidence, unknowns …); codes stay English.
     output_language: OutputLanguage = "de"
+    # Places chosen in the chat's place search (chips). The workflow analyses ``place``; the
+    # first location's coordinates are stored and resolve an ambiguous Swiss place name.
+    locations: list[LocationRef] = Field(default_factory=list, max_length=5)
 
     @field_validator("scenario")
     @classmethod
@@ -137,6 +140,7 @@ def _request_info(request: TeamAnalysisRequest, settings: Settings) -> RequestIn
     return RequestInfo(
         place=request.place, question=request.question.strip(), provider=provider,  # type: ignore[arg-type]
         scenario=request.scenario, output_language=request.output_language,
+        location=request.locations[0] if request.locations else None,
     )
 
 
@@ -217,7 +221,7 @@ async def place_exists(info: RequestInfo) -> bool:
     if info.provider == "simulated":
         return resolve_place(info.place) is not None
     try:
-        raw = await workflow.fetch_weather(info.place)
+        raw = await workflow.fetch_weather(info.place, **team.near(info))
     except Exception:
         logger.warning("Place pre-check failed; the workflow will report the provider error")
         return True

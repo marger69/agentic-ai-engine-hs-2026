@@ -86,12 +86,36 @@ def _exact_matches(candidates: list[dict], name: str) -> list[dict]:
     return populated or matches
 
 
+# A chosen place's coordinates select a same-named candidate within about 10 km.
+NEAR_DEGREES = 0.1
+
+
+def _valid_point(latitude, longitude) -> bool:
+    return (
+        isinstance(latitude, (int, float)) and isinstance(longitude, (int, float))
+        and math.isfinite(latitude) and math.isfinite(longitude)
+        and -90 <= latitude <= 90 and -180 <= longitude <= 180
+    )
+
+
+def _distance(candidate: dict, latitude: float, longitude: float) -> float:
+    try:
+        return math.hypot(float(candidate["latitude"]) - latitude, float(candidate["longitude"]) - longitude)
+    except (KeyError, TypeError, ValueError):
+        return math.inf
+
+
 @mcp.tool()
-async def get_current_swiss_weather(place: str) -> dict[str, Any]:
+async def get_current_swiss_weather(
+    place: str, latitude: float | None = None, longitude: float | None = None,
+) -> dict[str, Any]:
     """Get current modelled weather for a Swiss city, town, or postal code.
 
     Args:
         place: Swiss place name or postal code, optionally followed by a canton.
+        latitude: Optional latitude of the intended place (e.g. chosen from a place search);
+            only used to pick one of several Swiss places with the same name.
+        longitude: Optional longitude of the intended place.
     """
     place = place.strip()
     if len(place) < 2:
@@ -120,6 +144,10 @@ async def get_current_swiss_weather(place: str) -> dict[str, Any]:
                     "code": "place_not_found",
                     "message": f"No matching Swiss place was found for '{place}'.",
                 }
+            if len(matches) > 1 and _valid_point(latitude, longitude):
+                nearest = min(matches, key=lambda item: _distance(item, latitude, longitude))
+                if _distance(nearest, latitude, longitude) <= NEAR_DEGREES:
+                    matches = [nearest]
             if len(matches) > 1:
                 return {
                     "status": "error",

@@ -103,7 +103,7 @@ def test_1_agent_is_registered_next_to_the_chat_like_the_welcome_agent(client):
     assert "/static/js/weather_risk_chat.js" in page.text and 'id="wr-options"' in page.text
     chat_js = client.get("/static/js/chat.js").text
     assert "!a.page" not in chat_js  # no agent is filtered out of the list
-    assert 'chat_mode === "workflow"' in chat_js and "WeatherRiskChat.start(place)" in chat_js
+    assert 'chat_mode === "workflow"' in chat_js and "WeatherRiskChat.start(place, " in chat_js
     # selecting the agent over the WebSocket works exactly like the Welcome Agent
     with client.websocket_connect("/api/v1/ws/chat") as ws:
         assert ws.receive_json()["type"] == "agent_ready"

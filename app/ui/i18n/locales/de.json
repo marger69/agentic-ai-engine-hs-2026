@@ -51,7 +51,7 @@
     "system": "System",
     "thinking": "Agent denkt nach",
     "placeholder": "Nachricht eingeben oder einfügen …",
-    "placeholder_place": "Ort eingeben, z. B. Bern",
+    "placeholder_place": "Ort eingeben, z. B. Bern – oder @ für die Ortssuche",
     "send": "Senden",
     "attach": "Datei anhängen",
     "upload_help": "Eine UTF-8-TXT- oder MD-Datei oder ein textbasiertes PDF hochladen (max. 2 MiB, 200 000 Zeichen; PDF max. 50 Seiten).",
@@ -350,7 +350,8 @@
     "HTTP": "Serverfehler (HTTP {status}).",
     "LOAD_FAILED": "Workflow konnte nicht geladen werden: {message}",
     "REFRESH_FAILED": "Status konnte nicht neu geladen werden: {message}",
-    "WORKFLOW_RUNNING": "Der Workflow läuft noch."
+    "WORKFLOW_RUNNING": "Der Workflow läuft noch.",
+    "GEOCODING_UNAVAILABLE": "Ortssuche derzeit nicht verfügbar."
   },
   "translation": {
     "from": {
@@ -367,5 +368,15 @@
     "show_translation": "Übersetzung anzeigen",
     "pending_short": "Wird übersetzt …",
     "unavailable_short": "Übersetzung nicht verfügbar – Original"
+  },
+  "places": {
+    "list_label": "Ortsvorschläge",
+    "recent": "Zuletzt gewählt",
+    "loading": "Orte werden gesucht …",
+    "no_results": "Kein Ort gefunden",
+    "unavailable": "Ortssuche derzeit nicht verfügbar – Ort direkt eingeben.",
+    "hint": "Ortsnamen eingeben (ab 2 Zeichen)",
+    "outside_ch": "ausserhalb der Schweiz – nicht analysierbar",
+    "first_only": "Mehrere Orte gewählt – analysiert wird nur der erste: {place}."
   }
 }

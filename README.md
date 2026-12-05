@@ -738,7 +738,7 @@ from the environment.
 #### Tests
 
 ```powershell
-& .\.venv\Scripts\python.exe -m pytest tests\test_weather_risk_team.py tests\test_weather_risk_components.py tests\test_weather_risk_chat_view.py tests\test_weather_risk_agent.py tests\test_weather_risk.py tests\test_weather_mcp.py tests\test_summaryzer_agent.py tests\test_i18n.py tests\test_i18n_browser.py tests\test_chat_translation.py --no-cov
+& .\.venv\Scripts\python.exe -m pytest tests\test_weather_risk_team.py tests\test_weather_risk_components.py tests\test_weather_risk_chat_view.py tests\test_weather_risk_agent.py tests\test_weather_risk.py tests\test_weather_mcp.py tests\test_summaryzer_agent.py tests\test_i18n.py tests\test_i18n_browser.py tests\test_chat_translation.py tests\test_place_search.py tests\test_place_search_browser.py --no-cov
 ```
 
 `test_weather_risk_chat_view.py` tests the agent in the chat through the real app
@@ -1044,6 +1044,85 @@ i18n key in the chat).
   follows the response-language hint depends on the LLM. Server error details from the chat
   WebSocket are shown in a translated frame, the technical detail as sent.
 - Chat history (other than stored workflows) is lost on a page reload.
+
+### Place search with live suggestions (`@`) — IMPLEMENTED
+
+With the **Weather Risk Management KI-Agent** selected, typing `@` followed by a place name
+in the chat input opens a list of suggestions **directly above the input** (so an on-screen
+keyboard does not cover it).
+
+**Behaviour** (`app/ui/js/place_search.js`)
+
+- Search from **2 characters**, **300 ms debounce**; a running request is cancelled with an
+  `AbortController` as soon as typing goes on; outdated answers are ignored.
+- At most **6 suggestions**: small flag, name, canton/region, country. **Swiss places first.**
+  Places outside Switzerland are marked "ausserhalb der Schweiz – nicht analysierbar"
+  (the real weather tool is Swiss-only).
+- Only `@` typed: the **last 5 chosen places** (browser `localStorage`, key
+  `aae.recentPlaces`, only name/label/coordinates – no message text).
+- Mouse/touch and keyboard: `↑`/`↓` move, `Enter`/`Tab` choose (Enter does **not** send the
+  message while the list is open), `Esc` closes.
+- The choice is inserted as a chip token `[📍 Olten, SO]`; its coordinates are kept in the
+  page. In the chat bubble the token is shown as a chip.
+- No hits → "Kein Ort gefunden"; geocoder error → "Ortssuche derzeit nicht verfügbar – Ort direkt eingeben."
+  – the chat stays usable and the place can still be typed as plain text.
+- Accessibility: the textarea is a `combobox` (`aria-expanded`, `aria-controls`,
+  `aria-autocomplete=list`, `aria-activedescendant`), the list a `listbox` with `option`s and
+  `aria-selected`; loading/empty/error texts are in a `role=status` region. Touch targets ≥ 44 px.
+- All texts in de/en/fr/ja (`places.*` in the locale files); the open list follows a language switch.
+
+**Endpoint** `GET /api/v1/places/search?q=<2–60 chars>&source=real|simulated|default`
+(`app/api/v1/places_router.py`)
+
+- `real`: [Open-Meteo Geocoding API](https://open-meteo.com/en/docs/geocoding-api)
+  (`language=de`, `count=10`, no key), called **by the server**, not the browser.
+  Results are checked (incomplete entries skipped), Swiss places first, cut to 6,
+  cached in memory (600 s, 256 queries). Errors → `503 {"code": "GEOCODING_UNAVAILABLE"}`;
+  the log never contains the query text.
+- `simulated`: prefix match on the simulated places and their names in all four languages,
+  so a chosen suggestion always starts a simulated run (no network).
+- `default`: follows `WEATHER_PROVIDER`.
+
+Answer: `{query, source, results: [{name, admin1, admin1_code, country, country_name,
+latitude, longitude, timezone, label}]}`.
+
+**Hand-over to the agent**
+
+The message goes to the workflow as `{place, question, locations: [{name, admin1, country,
+latitude, longitude, timezone}]}` (`POST /api/v1/weather-risk/team/stream`): chip tokens
+become the place name in the question, the first chosen place is the analysed `place`.
+The first location is stored in `state.request.location` (validated `LocationRef`) and
+noted in the `input_validation` audit entry. For a Swiss location the coordinates go to the
+MCP tool `get_current_swiss_weather(place, latitude, longitude)`, which uses them to pick the
+right one of several places with the same name (e.g. Wil SG / Wil ZH, within 0.1°); without
+coordinates the tool still answers `ambiguous_place`.
+
+**Tests**: `tests/test_place_search.py` (fake geocoder: CH first, labels, max 6, cache,
+422 limits, 503 without query in the log, simulated suggestions, locations reach the
+workflow and the audit, invalid locations 422, coordinates only for CH, MCP disambiguation)
+and `tests/test_place_search_browser.py` (headless Edge: debounce = one request, flags,
+keyboard, `aria-*`, chip insertion, Enter does not send, Esc, recent places, "no place
+found", error hint, list above the input, language switch, mouse click → submit → place,
+question and coordinates stored on the server, chip in the user bubble).
+
+| Item | Status |
+|---|---|
+| `@` suggestions, debounce, abort, keyboard, mouse/touch, recent places, a11y | **IMPLEMENTED** |
+| Server endpoint with Open-Meteo, CH first, cache, error code | **IMPLEMENTED** |
+| Coordinates to the workflow, audit and the MCP tool (disambiguation) | **IMPLEMENTED** |
+| Geocoder in the tests | **SIMULATED** (fake) |
+| GeoAdmin (swisstopo) search as second source for Swiss places | **PLANNED** |
+| Analysis of several places in one message | **PLANNED** |
+
+**Known limitations (place search)**
+
+- The weather analysis covers **Swiss places only**; foreign suggestions are shown but marked.
+- Only the **first** chip is analysed; with several chips a note says so.
+- Open-Meteo names come in German (`language=de`), also in the en/fr/ja UI (e.g. "Genf").
+- The chip is a text token in the plain textarea (no rich-text editor): it can be edited or
+  partly deleted like text; a broken token is then sent as normal text without coordinates.
+  Coordinates live only in the page until the message is sent.
+- The simulated source knows only the simulated places.
 
 ## 7. Working with Claude Code
 

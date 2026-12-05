@@ -149,6 +149,8 @@ function highlightAgent(agentId) {
   document.getElementById("wr-options").hidden = !workflow;
   userInput.dataset.i18nPlaceholder = workflow ? "chat.placeholder_place" : "chat.placeholder";
   userInput.placeholder = I18n.t(userInput.dataset.i18nPlaceholder);
+  // "@Olt" → place suggestions, only for the Weather Risk agent
+  PlaceSearch.setEnabled(workflow);
 
   // Show / hide Artifacts tab based on agent capabilities
   var agentMeta = agents.find(function (a) { return a.id === agentId; });
@@ -668,12 +670,25 @@ function sendMessage() {
 /**
  * Weather Risk Management KI-Agent: the typed place starts the existing programmatic
  * workflow. The chat only shows its validated step events (see weather_risk_chat.js).
+ *
+ * With a place chosen in the place search ("@Olt" → chip "[📍 Olten, SO]"), the first chip's
+ * place is analysed, the rest of the text is the question, and the chosen places with their
+ * coordinates are sent along ({message, locations}). Without a chip the text is the place.
  */
-function sendPlace(place) {
-  if (!place || workflowRunning) return;
-  appendMessage("user", function () { return I18n.t("chat.you"); }, place);
+function sendPlace(text) {
+  if (!text || workflowRunning) return;
+  var parsed = PlaceSearch.extract(text);
+  var place = parsed.locations.length ? parsed.locations[0].name : text;
+  var question = parsed.locations.length && parsed.message !== place ? parsed.message : "";
+  appendMessage("user", function () { return I18n.t("chat.you"); }, PlaceSearch.render(text));
+  if (parsed.locations.length > 1) {
+    appendMessage("system", function () { return I18n.t("chat.system"); }, function () {
+      return I18n.t("places.first_only", { place: parsed.locations[0].label });
+    });
+  }
   userInput.value = "";
-  WeatherRiskChat.busy(WeatherRiskChat.start(place));
+  PlaceSearch.close();
+  WeatherRiskChat.busy(WeatherRiskChat.start(place, { question: question, locations: parsed.locations }));
 }
 
 WeatherRiskChat.busy = function (promise) {
@@ -714,6 +729,7 @@ function appendMessage(role, author, text, agentId) {
   if (typeof author === "function") I18n.bind(authorNode, author);
   else authorNode.textContent = author;
   if (typeof text === "function") I18n.bind(contentNode, text);
+  else if (text instanceof Node) contentNode.appendChild(text);  // e.g. a user message with place chips
   else if (role === "agent") contentNode.innerHTML = renderMarkdown(text);  // agent messages get markdown
   else contentNode.textContent = text;
   chatContainer.appendChild(el);

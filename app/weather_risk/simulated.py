@@ -57,7 +57,7 @@ class SimulatedWeatherProvider:
             raise ValueError(f"Unknown simulation scenario '{scenario}'")
         self.scenario = scenario
 
-    async def get_current_weather(self, place: str) -> dict:
+    async def get_current_weather(self, place: str, latitude: float | None = None, longitude: float | None = None) -> dict:
         key = resolve_place(place)
         if key is None:
             return {

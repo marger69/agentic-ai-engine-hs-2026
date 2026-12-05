@@ -159,9 +159,15 @@ async def call_weather_tool(name: str, arguments: dict) -> dict:
         return result.structuredContent
 
 
-async def fetch_weather(place: str) -> dict:
-    """Fetch weather through the existing MCP server, not directly from the API."""
-    return await call_weather_tool("get_current_swiss_weather", {"place": place})
+async def fetch_weather(place: str, latitude: float | None = None, longitude: float | None = None) -> dict:
+    """Fetch weather through the existing MCP server, not directly from the API.
+
+    Coordinates (from the chat's place search) only resolve an ambiguous Swiss place name.
+    """
+    arguments: dict = {"place": place}
+    if latitude is not None and longitude is not None:
+        arguments.update(latitude=latitude, longitude=longitude)
+    return await call_weather_tool("get_current_swiss_weather", arguments)
 
 
 def assess_indicators(weather: Weather) -> list[Risk]:

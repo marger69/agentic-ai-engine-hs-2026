@@ -793,3 +793,14 @@ Anregungen für die Diskussion:
   - Sollte eine Freigabe auf Basis einer Übersetzung nur erlaubt sein, wenn die Person das Original geöffnet hat?
   - Wie würde man Abschwächungen messen (z. B. Fachleute bewerten Original und Übersetzung mit derselben Skala)?
   - Wäre es besser, bei hohen Risikostufen gar nicht zu übersetzen, sondern in der UI-Sprache neu zu analysieren – mit dem Risiko, dass die Analyse selbst anders ausfällt (Kapitel 26.3)?
+
+## 27. Ortssuche im Chat («@»)
+
+Mit «@» und einem Ortsnamen schlägt das Eingabefeld passende Orte vor (**IMPLEMENTED**). Die Vorschläge erscheinen direkt über dem Eingabefeld, Schweizer Orte zuerst, mit Flagge, Kanton und Land. Der gewählte Ort wird als Chip `[📍 Olten, SO]` eingefügt; seine Koordinaten gehen mit der Nachricht an den Workflow.
+
+- **Warum über den Server?** Der Browser ruft den Geocoder nicht selbst auf. So geht die Eingabe nur an eine Stelle, die Antworten werden geprüft und zwischengespeichert, und die Tests brauchen kein Netz.
+- **Warum Koordinaten?** Ortsnamen sind mehrdeutig (Wil SG / Wil ZH). Mit den Koordinaten wählt das MCP-Tool den richtigen Ort; ohne sie meldet es weiterhin `ambiguous_place` statt zu raten.
+- **Nachvollziehbarkeit:** Der gewählte Ort steht als `request.location` im State und im Audit-Eintrag `input_validation`.
+- **Grenzen:** Analysiert werden nur Schweizer Orte und nur der erste Chip. Ausländische Vorschläge sind als «nicht analysierbar» markiert. Eine zweite Quelle (GeoAdmin) ist **PLANNED**.
+
+Details, Endpoint und Tests: [README.md](README.md) (*Place search with live suggestions*).
