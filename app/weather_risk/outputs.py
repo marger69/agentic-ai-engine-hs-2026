@@ -12,15 +12,24 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.weather_risk.common import Confidence, EventType, Level, Topic
 
-# Heuristic guard: agents must not invent costs, claim counts or probabilities.
+# Heuristic guards in all output languages (de, en, fr, ja): agents must not invent costs,
+# claim counts or probabilities, and modelled or simulated data is not a measurement.
+# Codes (levels, verdicts …) are checked by the schema itself (Literal types), so they must
+# match exactly whatever language the free text is written in.
 _INVENTED_NUMBERS = re.compile(
-    r"\d[\d'’.,]*\s*(?:%|prozent|chf|franken|fr\.|eur|€)|(?:chf|fr\.|€)\s*\d"
-    r"|\d+\s+(?:schäden|schadenfälle|schadenmeldungen|schadensfälle)",
+    r"\d[\d'’.,\s]*\s*(?:%|％|prozent|percent|pour\s*cent|パーセント|chf|franken|francs?|fr\.|eur|euros?|€|円)"
+    r"|(?:chf|fr\.|€)\s*\d"
+    r"|\d+\s+(?:schäden|schadenfälle|schadenmeldungen|schadensfälle|claims|damage\s+claims|sinistres|dommages)"
+    r"|\d+\s*件の?(?:損害|請求|事故)",
     re.IGNORECASE,
 )
-# Heuristic guard: modelled or simulated data is not a measurement.
-_MEASURED = re.compile(r"\bgemessen\w*\s+(?:wetter)?(?:daten|werte)\b", re.IGNORECASE)
-_NEGATION = re.compile(r"\b(?:kein\w*|nicht|ohne)\b", re.IGNORECASE)
+_MEASURED = re.compile(
+    r"\bgemessen\w*\s+(?:wetter)?(?:daten|werte)\b|\bmeasured\s+(?:weather\s+)?(?:data|values)\b"
+    r"|\b(?:données|valeurs)\s+(?:météo(?:rologiques)?\s+)?mesurées\b|実測(?:値|データ)",
+    re.IGNORECASE,
+)
+_NEGATION = re.compile(r"\b(?:kein\w*|nicht|ohne|no|not|without|non|pas|sans|aucune?s?)\b", re.IGNORECASE)
+_NEGATION_AFTER = re.compile(r"\s*(?:では|じゃ)?(?:ありません|ない|なく)")
 
 
 def _strings(value) -> list[str]:
@@ -54,7 +63,9 @@ class AgentOutput(BaseModel):
             if _INVENTED_NUMBERS.search(text):
                 raise ValueError("Costs, percentages or claim counts must not be invented")
             for match in _MEASURED.finditer(text):
-                if not _NEGATION.search(text[max(0, match.start() - 40):match.start()]):
+                before = text[max(0, match.start() - 40):match.start()]
+                after = text[match.end():match.end() + 12]  # Japanese negates after the noun
+                if not _NEGATION.search(before) and not _NEGATION_AFTER.match(after):
                     raise ValueError("Modelled or simulated weather must not be called measured")
         return self
 

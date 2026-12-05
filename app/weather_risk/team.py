@@ -529,7 +529,8 @@ class Engine:
         state.record(
             "SYSTEM", "workflow:started",
             f"Workflow {state.workflow_version}; Modell={state.llm_model}; Agent-Version={AGENT_VERSION}; "
-            f"Automatisierungsstufe={state.automation_level}; max_retries={self.settings.max_retries}",
+            f"Automatisierungsstufe={state.automation_level}; max_retries={self.settings.max_retries}; "
+            f"output_language={state.request.output_language}",
         )
         log_event(
             "workflow.started", workflow_id=state.workflow_id, place=state.request.place,
@@ -602,7 +603,9 @@ async def analyze_team(
     return state
 
 
-def apply_human_decision(state: WeatherRiskWorkflowState, action: str, comment: str = "") -> WeatherRiskWorkflowState:
+def apply_human_decision(
+    state: WeatherRiskWorkflowState, action: str, comment: str = "", ui_language: str | None = None,
+) -> WeatherRiskWorkflowState:
     """Record a person's decision. Only a workflow waiting for approval can be decided.
 
     The decision triggers no external action: APPROVE ends the workflow, REJECT discards the
@@ -612,7 +615,9 @@ def apply_human_decision(state: WeatherRiskWorkflowState, action: str, comment: 
         raise ValueError("Workflow is not waiting for approval")
     status = {"APPROVE": "APPROVED", "REJECT": "REJECTED", "REQUEST_REANALYSIS": "REANALYSIS_REQUESTED"}[action]
     comment = comment.strip()
-    state.human_decisions.append(HumanDecision(action=action, comment=comment))  # type: ignore[arg-type]
+    state.human_decisions.append(
+        HumanDecision(action=action, comment=comment, ui_language=ui_language)  # type: ignore[arg-type]
+    )
     state.workflow_status = status  # type: ignore[assignment]
     record = state.node("human_gate")
     record.status, record.ended_at, record.detail = "COMPLETED", now_iso(), f"Entscheidung: {action}"
@@ -620,7 +625,7 @@ def apply_human_decision(state: WeatherRiskWorkflowState, action: str, comment: 
     state.record(
         "HUMAN", "human_decision",
         f"{action}; Workflow={state.workflow_id}; Kommentar={comment or '-'} (keine Identität erfasst); "
-        "es wurde keine externe Aktion ausgeführt",
+        f"ui_language={ui_language or '-'}; es wurde keine externe Aktion ausgeführt",
     )
     state.version += 1
     # The comment itself is not logged: logs carry no free text a person typed.

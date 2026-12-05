@@ -24,13 +24,13 @@ AGENT_REGISTRY: dict[str, dict] = {
     "greeting_agent": {
         "agent": greeting_agent,
         "label": "Welcome",
-        "description": "Welcomes students and helps them get started.",
+        "description": "Begrüsst Studierende und hilft beim Einstieg.",
         "icon": "👋",
     },
     "summaryzer_agent": {
         "agent": summaryzer_agent,
         "label": "Summarizer",
-        "description": "Summarizes text and documents.",
+        "description": "Fasst Texte und Dokumente zusammen.",
         "icon": "📄",
     },
     "weather_risk_agent": {

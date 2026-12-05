@@ -12,6 +12,21 @@ from app.agent_repo.summaryzer_agent.documents import MAX_TEXT_CHARS, extract_do
 from app.handlers.agent_team_handler import AgentTeamHandler
 from app.handlers.session_handler import session_handler
 
+# The LLM chat agents answer in the UI language (output language = UI language, no automatic
+# detection). The hint is added to the text sent to the agent, not to what the chat shows.
+RESPONSE_LANGUAGE_HINTS = {
+    "de": "[Antwortsprache: Bitte antworte auf Deutsch.]",
+    "en": "[Response language: please answer in English.]",
+    "fr": "[Langue de réponse : merci de répondre en français.]",
+    "ja": "[回答言語：日本語（です・ます調）で回答してください。]",
+}
+
+
+def with_language_hint(message: str, ui_language: object) -> str:
+    """Append the response-language hint of the UI language; unknown languages add nothing."""
+    hint = RESPONSE_LANGUAGE_HINTS.get(ui_language) if isinstance(ui_language, str) else None
+    return message + "\n\n" + hint if hint and message else message
+
 logger = structlog.get_logger(__name__)
 
 
@@ -152,6 +167,7 @@ class WebSocketConnectionHandler:
                 await ws.send_json({"type": "error", "author": "system", "content": str(e)})
                 return
             logger.info("Summarizer message received", connection_id=connection_id, file_count=len(file_parts))
+            user_message = with_language_hint(user_message, data.get("ui_language"))
             async for event_data in handler.stream_agent_response(user_message, files=file_parts):
                 await ws.send_json(event_data)
             await ws.send_json({"type": "done"})
@@ -177,6 +193,7 @@ class WebSocketConnectionHandler:
         )
 
         # Stream agent events back over the WebSocket
+        user_message = with_language_hint(user_message, data.get("ui_language"))
         async for event_data in handler.stream_agent_response(user_message, files=file_parts):
             await ws.send_json(event_data)
 

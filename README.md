@@ -587,18 +587,23 @@ events derived from the workflow state.
    step *Eingabe prüfen* (`team.input_problem`) **before** a run is created. An invalid
    place (e.g. `!!`, one character, control characters) gets a clear message in the
    chat (*"Ungültiger Ort. Bitte einen Schweizer Ort oder eine Postleitzahl eingeben
-   … Es wurde kein Workflow gestartet."*) and no workflow is started.
+   … Es wurde kein Workflow gestartet."*) and no workflow is started. A well-formed but
+   unknown place (e.g. `Atlantis`) gets `LOCATION_NOT_FOUND`, also without a run.
+   The API sends codes (`{"code": "INVALID_PLACE", "params": {}}`); the browser
+   shows the text in the selected language (see *Multilingual UI* below).
 2. All steps appear top to bottom, one card each, in the order the engine runs them.
-   The status changes live and is always shown as icon **and** text: `WARTEND`,
-   `LÄUFT`, `ERLEDIGT`, `ÜBERSPRUNGEN`, `FEHLER`, `FREIGABE NÖTIG`. Each card has the
+   The status changes live and is always shown as icon **and** text (German UI:
+   *Wartend, Läuft, Erledigt, Übersprungen, Fehler, Freigabe nötig*). Each card has the
    name, a one- or two-line result (e.g. *"Risiko: SEVERE · Ereignisse: STORM ·
    Confidence: LOW"*, *"Relevanz: HIGH · Schadenvolumen: UNKNOWN"*, *"Verdict: MONITOR
    SITUATION"*), duration, retries if any, and collapsible *Details*: evidence,
    unknowns, confidence, a short reasoning summary (no chain-of-thought) and the data
    source.
-3. AI agents are named uniformly *"<Name> KI-Agent"* (e.g. *Weather Data Analyst
-   KI-Agent*); steps the program code executes end in *"(Code)"* (e.g. *Wetterdaten
-   laden (Code)*, *Routing-Entscheidung (Code)*), so code and AI stay distinguishable.
+3. AI agents are named uniformly per language (German UI: *"<Name> KI-Agent"*, e.g.
+   *Weather Data Analyst KI-Agent*; English *"<Name> AI Agent"*, French *"Agent IA
+   <Name>"*, Japanese *"<Name> AIエージェント"*); steps the program code executes end
+   in *"(Code)"* (ja *"(コード)"*), e.g. *Wetterdaten laden (Code)*, so code and AI stay
+   distinguishable. The server sends only the English base name and the step type.
 4. Steps shown (engine order): Eingabe prüfen, Wetterdaten laden, Datenqualität
    prüfen, ML-Risikomodell (optional), Regelbasierte Risikobewertung,
    Routing-Entscheidung (all Code) → **parallel** Weather Data Analyst KI-Agent +
@@ -649,15 +654,23 @@ Pydantic model (`WorkflowEvent`), e.g.:
 
 ```json
 {"workflow_id": "…", "event": "STEP_STATUS_CHANGED", "sequence": 17,
- "step_id": "weather_risk_agent", "step_name": "Severe Weather Risk KI-Agent",
+ "step_id": "weather_risk_agent", "step_name": "Severe Weather Risk",
  "step_type": "AI AGENT", "status": "COMPLETED", "started_at": "…", "finished_at": "…",
  "duration_ms": 9679, "retries": 0, "parallel_group": "analysis",
- "summary": "Risiko: SEVERE · Ereignisse: STORM · Confidence: LOW",
- "result": {"evidence": ["…"], "unknowns": ["…"], "reasoning_summary": "…",
-            "confidence": "LOW", "data_source": "…", "data_status": "INFERENCE",
-            "simulated": true},
- "error": null}
+ "summary": {"code": "summary.agent_weather_risk",
+             "params": {"level": "SEVERE", "events": ["STORM"], "confidence": "LOW"}},
+ "text": "",
+ "result": {"evidence": ["…"], "unknowns": ["…"],
+            "reasoning": null, "reasoning_text": "…",
+            "confidence": "LOW", "data_source": {"code": "source.agent", "params": {"…": "…"}},
+            "data_status": "INFERENCE", "simulated": true},
+ "error": null, "output_language": null}
 ```
+
+Display texts are **not** in the event: `summary`, `message` and the approval reason
+are message codes with parameters, statuses/levels/verdicts are English codes, and
+`text` / `evidence` / `unknowns` / `reasoning_text` are validated agent texts in the
+run's `output_language`. The browser translates codes for display.
 
 Event types: `WORKFLOW_STARTED` (step plan), `STEP_STATUS_CHANGED`,
 `ROUTING_DECISION`, `WORKFLOW_FINISHED` (approval card / final result content),
@@ -725,7 +738,7 @@ from the environment.
 #### Tests
 
 ```powershell
-& .\.venv\Scripts\python.exe -m pytest tests\test_weather_risk_team.py tests\test_weather_risk_components.py tests\test_weather_risk_chat_view.py tests\test_weather_risk_agent.py tests\test_weather_risk.py tests\test_weather_mcp.py tests\test_summaryzer_agent.py --no-cov
+& .\.venv\Scripts\python.exe -m pytest tests\test_weather_risk_team.py tests\test_weather_risk_components.py tests\test_weather_risk_chat_view.py tests\test_weather_risk_agent.py tests\test_weather_risk.py tests\test_weather_mcp.py tests\test_summaryzer_agent.py tests\test_i18n.py tests\test_i18n_browser.py tests\test_chat_translation.py --no-cov
 ```
 
 `test_weather_risk_chat_view.py` tests the agent in the chat through the real app
@@ -733,8 +746,8 @@ from the environment.
 registered like the Welcome Agent, listed by `/api/v1/agents`, selectable over the
 WebSocket and handled by the chat page; (2) old entry points redirect to the agent,
 the old pages are gone; (3) `Bern` starts the workflow and the steps appear in the
-engine order, with short results; (4) every AI agent is named "… KI-Agent", code
-steps end in "(Code)", German status texts; (5) LOW → impact agents `SKIPPED` with
+engine order, with short results (as message codes); (4) AI agents are typed
+`AI AGENT` with their English base name, code steps `CODE`/`ML`, German status labels; (5) LOW → impact agents `SKIPPED` with
 the routing reason, no approval; (6) HIGH and SEVERE → parallel agents and the
 approval card; (7) Freigeben → completed with decision, time and comment in the
 audit trail; (8) Ablehnen → controlled end; (9) Neu analysieren → new linked run,
@@ -742,8 +755,9 @@ limit enforced; (10) invalid places → readable `422`, no workflow created. Fur
 tests cover agent failures (category, retry, fallback, no internals), invalid agent
 output, simulated-data labels, decisions only in `WAITING_FOR_HUMAN_APPROVAL`, no
 e-mail addresses in comments, and the token. The browser rendering itself is not
-automatically tested (no Playwright in the project); it was checked manually with
-headless Edge.
+automatically tested (no Playwright in the project) except for the multilingual UI:
+`tests/test_i18n_browser.py` drives headless Edge/Chrome over the DevTools protocol
+(skipped if no such browser is installed).
 
 Control-flow tests use `SimulatedWeatherProvider` and a fake agent runner:
 no LLM and no weather API are called. `test_weather_risk_team.py` covers the
@@ -788,6 +802,248 @@ historical data provider, aggregated claims data, a real identity provider with
 roles, a durable job runner (runs that survive a restart, resumable event streams),
 metrics and evaluation sets, and a Playwright end-to-end test of the chat view.
 
+
+### Multilingual UI (de / en / fr / ja) — IMPLEMENTED
+
+The chat page is available in **German (default), English, French and Japanese**.
+A small JSON solution, no framework, no build step.
+
+**Selector.** Top right in the global header: flag + `DE ▾`. The list shows each language
+with a flag and in its own name (endonym): *🇩🇪 Deutsch · 🇬🇧 English · 🇫🇷 Français ·
+🇯🇵 日本語*. The flags are only a visual cue (de → Germany, en → United Kingdom,
+fr → France, ja → Japan; a language is not a country, e.g. German and French are also
+Swiss languages). They are inline SVGs in `i18n.js` (flag emojis are not rendered on
+Windows) and `aria-hidden`; the endonym is the accessible text. It is a button with a listbox (`aria-haspopup`,
+`aria-expanded`, `aria-label`, `aria-selected`) and works with the keyboard
+(↓/↑ open and move, Home/End, Enter/Space choose, Esc/Tab close).
+
+**Switching** takes effect immediately, without reload: every translated text is
+bound to the current language (`I18n.bind`) and re-rendered. The chat history and a
+running workflow stay. The choice is stored in `localStorage` (`aae.language`, inside
+`try/catch` – blocked storage only means the choice lasts for this page). Start
+language: stored choice → first supported browser language (`navigator.languages`)
+→ German. `<html lang>` is set on every change.
+
+**Logic vs. display.** Codes stay English everywhere – risk levels, statuses,
+decisions, verdicts, data status, error categories. Routing, gates, tests and the audit
+trail use only these codes; only the browser maps them to labels
+(`HIGH` → *Hoch / High / Élevé / 高*, `SKIPPED` → *Übersprungen / Skipped / Ignoré /
+スキップ*). The backend sends errors and hints as codes too
+(`{"detail": {"code": "LOCATION_NOT_FOUND", "params": {"place": "Atlantis"}}}`).
+
+**`output_language`.** `POST /api/v1/weather-risk/team/stream` takes
+`"output_language": "de" | "en" | "fr" | "ja"` (default `de`; the chat sends the
+current UI language). It is stored in `RequestInfo`, written to the audit trail
+(`workflow:started … output_language=ja`) and passed to every agent in the payload.
+The prompts are the same for all languages; one rule tells the agents to write free
+text fields (summary, measures, evidence, unknowns …) in `output_language` and to keep
+structured fields as the exact English codes. The output validation (invented numbers,
+"measured" claims) knows de/en/fr/ja patterns. If the user switches language while a
+result is on screen, system texts change at once and the agent texts are shown as a
+validated display translation (see *Multilingual chat messages* below).
+The fake LLM in the tests (`FakeRunner`) returns fixed texts in all four languages.
+
+**Places** are accepted in all languages: *Genf / Geneva / Genève / ジュネーブ*,
+*Bern / Berne / ベルン*, *Zürich / Zurich / チューリッヒ*, *Davos / ダボス*
+(`simulated.PLACE_ALIASES`, `resolve_place`). The real geocoder additionally tries
+fr/it/en/ja names. An unknown place gives a translated message and no workflow.
+
+**Formatting.** `Intl` with `de-CH`, `en-GB`, `fr-CH`, `ja-JP`; times are shown in
+`Europe/Zurich` (visible: *"15.01.2026, 13:00:00 (Europe/Zurich)"*), stored as
+UTC/ISO. Metric units. Japanese uses a font stack with Japanese glyphs (*Noto Sans
+JP*, Hiragino Sans, Yu Gothic UI, Meiryo, system-ui); long German/French texts wrap
+(`overflow-wrap: anywhere`, wrapping header, button rows).
+
+**Files**
+
+```
+app/ui/i18n/locales/de.json   # German – reference and fallback
+app/ui/i18n/locales/en.json   # English
+app/ui/i18n/locales/fr.json   # French
+app/ui/i18n/locales/ja.json   # Japanese (です/ます form)
+app/ui/js/i18n.js             # I18n: t, msg, label, agentName, bind, formatting, selector
+app/ui/chat.html              # data-i18n, data-i18n-placeholder/-title/-aria-label
+app/ui/js/chat.js, js/weather_risk_chat.js   # dynamic texts via I18n
+```
+
+Keys are nested and speaking (`approval.approve`, `risk.HIGH`,
+`summary.skipped_routing`) and **identical in all four files** (tested). Placeholders
+use `{name}`; code parameters (`level`, `status`, `verdict` …) are translated through
+their label group, numbers and lists through `Intl`. A key missing in the current
+language falls back to German (console warning only on localhost); a raw key is never
+shown.
+
+**Adding a language (step by step)**
+
+1. Copy `app/ui/i18n/locales/en.json` to `<code>.json` (e.g. `it.json`) and translate
+   every value; keep keys and `{placeholders}` unchanged. Fill
+   `language.name.<code>` in **all** files, and `agent.pattern` (where the agent name
+   goes) and `workflow.code_suffix`.
+2. In `app/ui/js/i18n.js` add the code to `SUPPORTED`, its endonym to `ENDONYMS`
+   and an `Intl` locale to `LOCALES` (e.g. `it: "it-CH"`).
+3. In `app/weather_risk/state.py` add the code to `OutputLanguage`, and in
+   `app/weather_risk/agents.py` to `LANGUAGE_NAMES`.
+4. Add place name variants to `simulated.PLACE_ALIASES` and extend the language
+   patterns in `app/weather_risk/outputs.py` (invented numbers, "measured").
+5. Add the language to `LANGUAGES` in `tests/test_i18n.py` and a fixed text to
+   `FAKE_TEXTS` in `tests/test_weather_risk_team.py`; run the tests (identical keys,
+   placeholders, labels for every code).
+6. Have the texts checked by a native speaker; mark uncertain ones `TODO(i18n-review)`
+   in the header of `i18n.js` and in the known limitations below.
+
+**Tests:** `tests/test_i18n.py` (identical keys and placeholders, labels for every code
+the server sends, agent naming patterns, `output_language` → agents → fake text,
+routing and audit identical in all languages, place variants, unknown place → code)
+and `tests/test_i18n_browser.py` (selector with 4 endonyms and keyboard use, switch
+keeps chat and running approval, persistence after reload, browser language ja/fr/en
+and unsupported → de, agent naming de/en/fr/ja, translated levels/statuses/decisions,
+date and number formats per locale).
+
+**Status**
+
+| Item | Status |
+|---|---|
+| Selector, switching without reload, persistence, browser language, `<html lang>` | **IMPLEMENTED** |
+| All UI texts of the chat page, workflow cards, approval card, errors in 4 languages | **IMPLEMENTED** |
+| Codes from the backend, translation in the browser | **IMPLEMENTED** |
+| `output_language` → agents write free text in that language | **IMPLEMENTED** (with Gemini: prompt rule, quality not evaluated) |
+| Agent texts in 4 languages in the tests | **SIMULATED** (fixed fake texts) |
+| Place variants in 4 languages | **IMPLEMENTED** for simulated places, geocoder for real data |
+| Review of translations by native speakers | **PLANNED** |
+| Language-controlled answers of Welcome / Summarizer agents | **PLANNED** |
+| RTL languages, runtime LLM translation of UI texts | **not planned** (non-goals) |
+
+**Known limitations (i18n)**
+
+- Translations are not reviewed by native speakers. Marked `TODO(i18n-review)` in
+  `app/ui/js/i18n.js`: ja terms such as *risk.SEVERE* 「非常に高い」, *summary.agent_claims*
+  「損害件数」 and the approval wording; fr *status.SKIPPED* « Ignoré », *path.\**
+  « parcours … », *approval.\** « Validation humaine ».
+- Technical evidence texts written by program code (gate checks, routing reasons in
+  the details, data-quality findings, *unknowns* produced by code) and the code-fallback
+  summary stay German; the audit trail and logs are German/English codes by design.
+- How well Gemini writes French or Japanese risk texts is not evaluated; quality may
+  differ by language (see the explanation document, chapter *Mehrsprachigkeit*).
+- Existing results are not re-analysed on a language switch; their agent texts are
+  translated for display only (see *Multilingual chat messages*).
+- The Welcome and Summarizer agents (LLM chats) are not language-controlled; they
+  answer in the language they are written to. Their sidebar descriptions are
+  translated.
+- Japanese place names exist only for the simulated places (Bern, Zürich, Davos, Genf)
+  and whatever the geocoder knows.
+
+### Multilingual chat messages — IMPLEMENTED
+
+Every message in the chat window appears in the selected language – also the ones already
+in the history. A language switch updates the whole history. Each message belongs to exactly
+one category:
+
+| Category | Examples | How it is translated |
+|---|---|---|
+| **A – system and flow messages** (code) | greeting, *workflow started*, steps and statuses, routing decision, *skipped – risk LOW (routing rule)*, errors, retry, fallback, SIMULATED DATA, *no human approval required*, approval card, decision confirmation with date, result frame, invalid / unknown place, *switched to …*, server errors | stored as a code with parameters, never as finished text, e.g. `{"event": "ROUTING_DECISION", "message": {"code": "message.routing_approval", "params": {"level": "HIGH", "agents": ["Insurance Impact", …]}}}` (`code` = message key). The browser renders the text from the language files on **every** display; codes in `params` go through the label mappings, times (ISO/UTC) and numbers through `Intl`. A switch re-renders them at once, **without an LLM call**. |
+| **B – agent results** (LLM free text) | short result per AI agent, evidence, unknowns, reasoning text, measures, orchestrator summary, Devil's Advocate text, insurance / claims / governance texts | written in the run's `output_language`. In another UI language the browser asks for a **display translation** (below). Structured fields (risk level, confidence, verdict, event type …) stay English codes. |
+| **C – user input** | the place (*Bern*, *Genève*), the approval comment | never translated, shown exactly as typed. The approval stores `ui_language` (UI language at the time of the decision) with the decision and in the audit trail. |
+
+A new workflow always starts in the current UI language (`output_language` = UI
+language); there is no automatic language detection of the input.
+
+**Translation service** (`app/weather_risk/translation.py`):
+
+- `TranslationService.translate_agent_result(result, source_lang, target_lang)` is a
+  separate, clearly bounded step – **not a workflow run**. Risk level, routing, gates and
+  the approval are not recomputed; the original agent texts in the state are never changed.
+- `agent_texts(state)` collects all agent free texts of a workflow with stable keys
+  (`step.<step_id>.text|evidence.<i>|unknowns.<i>|reasoning_text`,
+  `outcome.summary|measures.<i>|insurance_relevance.<i>|claims_summary|governance_findings.<i>|unknowns.<i>`),
+  the same keys the browser uses. Code steps and a code-fallback summary are not agent
+  texts and are not translated.
+- All texts of a workflow go to the translator in **one bundled call** (cost, latency).
+  The prompt: translate free text only; keep codes, numbers, units, place and agent
+  names; add, drop, weaken or strengthen nothing.
+- **Checks after the translation:** same keys (same number of evidence / unknowns
+  entries), same numbers, same codes (UPPERCASE and snake_case tokens), no empty or
+  overlong text. A failed check discards the translation (`REJECTED`, problem codes
+  such as `CODES_CHANGED`, `NUMBERS_CHANGED`, `KEYS_CHANGED`); the original is shown.
+- **Cache:** translated and rejected results are stored per workflow and target
+  language in the state (`translations.<lang>`), so the same language is never sent to the
+  LLM twice; the browser also keeps them for the page. Back to the run's language shows
+  the originals without any call. `UNAVAILABLE` (LLM down, timeout) is not cached: the next
+  switch tries again.
+- **API:** `POST /api/v1/weather-risk/team/{id}/translations` with
+  `{"target_language": "fr"}` → `{status: ORIGINAL | TRANSLATED | REJECTED | UNAVAILABLE |
+  DISABLED, cached, texts, version}` (`409 WORKFLOW_RUNNING` while the run is still
+  running). `GET …/{id}/texts` → the agent texts per language, e.g.
+  `{"outcome.summary": {"de": "…", "en": null, "fr": "…", "ja": null}}` (original in the
+  run's language, otherwise a validated translation or `null`). A translation is saved with
+  the workflow and raises its version; the approval card uses the latest version.
+- **In the chat:** until the translation arrives the original is shown with the hint
+  *"Agent-Texte werden übersetzt …"*; while the workflow still runs: *"… werden nach
+  Abschluss des Workflows übersetzt."*. Translated texts carry a small badge *"Übersetzt aus
+  Deutsch" / "Translated from German" / "Traduit de l'allemand" / 「ドイツ語から翻訳」*; a
+  click on it shows the original (and back). Without an LLM: original + *"Übersetzung
+  derzeit nicht verfügbar"*, plus the button *"In aktueller Sprache neu analysieren"*.
+- **Audit trail:** the original agent texts stay in the state in the original language
+  (authoritative), `output_language` is in `workflow:started`, and every translation attempt
+  is an entry of category `TRANSLATION` (source and target language, time, model, number of
+  texts, attempts, validation `OK` or problem codes). Logs (`workflow.translation`) carry
+  only ids, languages, statuses and counts – no free text.
+
+**LLM chat agents (Welcome, Summarizer).** Every WebSocket message carries `ui_language`;
+the server appends a short response-language hint to the text sent to the agent (not to
+the text the chat shows), so new answers – also the self-introduction after an agent
+switch – come in the UI language. Answers already in the history are translated on a
+language switch: the page sends all missing answers in one request to
+`POST /api/v1/chat/translations` (`{target_language, items: [{id, text, source_language}]}`,
+max. 40 texts), translated in one bundled call per source language with the same checks
+(numbers, codes, entries; Markdown kept). Same badge, original by click, cache per message
+and language in the page; nothing is stored on the server and logs carry counts only.
+
+**Configuration**
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `CHAT_TRANSLATION_ENABLED` | `true` | `false` → status `DISABLED`, originals only |
+| `CHAT_TRANSLATION_MODEL` | `DEFAULT_LLM_MODEL` | a small, fast model is enough (set it explicitly to save costs) |
+| `CHAT_TRANSLATION_TIMEOUT_SECONDS` | `20` | per attempt |
+| `CHAT_TRANSLATION_MAX_RETRIES` | `1` | retries after a failed or rejected attempt |
+
+**Tests** (no LLM, fake translator): `tests/test_chat_translation.py` (one bundled call
+then cache, original language without call, changed code / number / missing entry →
+rejected, translator down or timeout → original + no crash, disabled, settings, comment
+and `ui_language`, translation changes no code / routing / decision, no translation while
+running, audit entries and originals, keys in all languages) and in
+`tests/test_i18n_browser.py` the `test_chat_*` tests (system messages re-rendered at once
+without a call, one call de → fr then page cache, back to de without call, badge only on
+agent texts, original by click, decision confirmation with date and the comment as typed,
+server cache after reload, translator unavailable, switch during a running workflow, no raw
+i18n key in the chat).
+
+| Item | Status |
+|---|---|
+| Category A from language files, whole history re-rendered | **IMPLEMENTED** |
+| Category B display translation: service, bundling, checks, cache, badge, audit | **IMPLEMENTED** |
+| Translation by an LLM in the tests | **SIMULATED** (fake translator) |
+| Category C untranslated, `ui_language` of the decision | **IMPLEMENTED** |
+| Welcome / Summarizer: answer in the UI language, history translated on a switch | **IMPLEMENTED** |
+| Evaluation of translation quality | **PLANNED** |
+
+**Known limitations (chat translation)**
+
+- Translation quality is not evaluated. The checks catch changed codes, numbers and
+  missing entries, **not** a changed meaning: a translation can still weaken a statement
+  (e.g. "likely" → "possible") without changing a code or number. The badge and the
+  original one click away are the safeguards; the original stays authoritative.
+- Cost and latency: the first switch to a language costs one LLM call per workflow and
+  takes a few seconds (originals are shown meanwhile); later switches come from the cache.
+- Code texts with words that look like codes (UPPERCASE ≥ 3 letters) must stay identical;
+  an acronym the translator translates leads to a rejected translation.
+- Technical evidence texts written by program code (category A in principle, but stored
+  as German text) are neither translated by the LLM (non-goal) nor yet converted to codes.
+- Welcome and Summarizer answers are translated only for display and only in the page
+  (cache per message and language; the server stores no chat history). How well the agent
+  follows the response-language hint depends on the LLM. Server error details from the chat
+  WebSocket are shown in a translated frame, the technical detail as sent.
+- Chat history (other than stored workflows) is lost on a page reload.
 
 ## 7. Working with Claude Code
 

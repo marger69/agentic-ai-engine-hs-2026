@@ -1,0 +1,371 @@
+{
+  "language": {
+    "label": "言語を選択",
+    "name": {
+      "de": "ドイツ語",
+      "en": "英語",
+      "fr": "フランス語",
+      "ja": "日本語"
+    }
+  },
+  "header": {
+    "title": "Agentic AI Engineering",
+    "toggle_sidebar": "サイドバーの表示切替",
+    "connected": "接続済み",
+    "disconnected": "切断されました",
+    "reconnecting": "切断されました – {seconds} 秒後に再接続します …",
+    "reload": "切断されました – ページを再読み込みしてください",
+    "session": "セッション: {id}",
+    "new_session": "新しいセッション",
+    "new_session_title": "新しいセッションを開始します"
+  },
+  "sidebar": {
+    "agents": "エージェント",
+    "artifacts": "成果物",
+    "memory": "メモリー",
+    "rag": "RAG ドキュメント",
+    "artifacts_empty": "成果物はまだありません。",
+    "memory_empty": "保存された情報はまだありません。",
+    "rag_empty": "ドキュメントはまだありません。",
+    "rag_import": "インポート",
+    "rag_import_failed": "インポートに失敗しました: {message}",
+    "rag_delete_confirm": "このドキュメントを RAG コーパスから削除しますか？",
+    "rag_delete_title": "コーパスから削除",
+    "rag_delete_failed": "削除に失敗しました: {message}"
+  },
+  "agents": {
+    "greeting_agent": {
+      "description": "学生を歓迎し、利用開始をサポートします。"
+    },
+    "summaryzer_agent": {
+      "description": "テキストや文書を要約します。"
+    },
+    "weather_risk_agent": {
+      "description": "地点の気象リスクを分析し、保険に関係しうる影響を人による承認付きで示します。",
+      "greeting": "地名を入力してください（例: ベルン）。"
+    },
+    "switched": "🤖 {name} に切り替えました"
+  },
+  "chat": {
+    "you": "あなた",
+    "system": "システム",
+    "thinking": "エージェントが考えています",
+    "placeholder": "メッセージを入力または貼り付けてください …",
+    "placeholder_place": "地名を入力してください（例: ベルン）",
+    "send": "送信",
+    "attach": "ファイルを添付",
+    "upload_help": "UTF-8 の TXT／MD ファイル、またはテキストベースの PDF を 1 つアップロードしてください（最大 2 MiB、200,000 文字、PDF は最大 50 ページ）。",
+    "file_unsupported": "対応していないファイル形式です。TXT、MD、PDF のいずれかを使用してください。",
+    "file_size": "ファイルは空でなく、2 MiB 以下である必要があります。",
+    "file_read_error": "ファイルを読み込めませんでした。もう一度お試しください。",
+    "file_remove": "削除",
+    "new_session_started": "🔄 新しいセッションを開始しています …",
+    "server_error": "サーバーエラー：{detail}"
+  },
+  "modal": {
+    "new_session_text": "現在のセッションと会話履歴は削除されます。新しいセッションを開始しますか？",
+    "cancel": "キャンセル",
+    "confirm": "新しいセッション"
+  },
+  "wr": {
+    "source": "データソース",
+    "source_simulated": "シミュレーションのテストデータ（SIMULATED DATA）",
+    "source_real": "実データ（Open-Meteo、モデル値）",
+    "source_default": "サーバーの既定値",
+    "scenario": "シナリオ",
+    "scenario_calm": "calm – 穏やかな天気（LOW）",
+    "scenario_heat_moderate": "heat_moderate – 暑さ（MODERATE）",
+    "scenario_heat_high": "heat_high – 強い暑さ（HIGH）",
+    "scenario_winter_storm": "winter_storm – 霜と嵐",
+    "scenario_storm_severe": "storm_severe – 非常に強い突風（SEVERE）",
+    "advanced": "詳細設定",
+    "token": "デモ用トークン（サーバーが要求する場合のみ）"
+  },
+  "agent": {
+    "pattern": "{name} AIエージェント"
+  },
+  "workflow": {
+    "code_suffix": "(コード)",
+    "summary_suffix": "（要約）",
+    "step": {
+      "input_validation": "入力の確認",
+      "fetch_weather": "気象データの読み込み",
+      "data_quality_gate": "データ品質の確認",
+      "ml_assessment": "ML リスクモデル（任意）",
+      "risk_assessment": "ルールに基づくリスク評価",
+      "risk_router": "ルーティングの判断",
+      "risk_quality_gate": "リスク品質チェック",
+      "fan_in": "結果の統合",
+      "governance_gate": "ガバナンスゲート",
+      "quality_gate": "最終品質チェック",
+      "human_gate": "人による承認"
+    },
+    "simulated_banner": "SIMULATED DATA – 実際の気象データではありません",
+    "parallel_analysis": "並列: {a} ＋ {b}",
+    "parallel_impact": "並列: {agents}",
+    "parallel": "並列",
+    "duration": "{seconds} 秒",
+    "retries": "再試行: {count} 回",
+    "details": "詳細",
+    "evidence": "根拠",
+    "unknowns": "不明点",
+    "confidence": "信頼度",
+    "reasoning": "簡単な理由",
+    "data_source": "データソース",
+    "error": "エラー: {category}",
+    "reanalyze_in_language": "現在の言語で再分析する",
+    "timezone_note": "時刻は Europe/Zurich"
+  },
+  "status": {
+    "PENDING": "待機中",
+    "RUNNING": "実行中",
+    "COMPLETED": "完了",
+    "SKIPPED": "スキップ",
+    "FAILED": "失敗",
+    "WAITING": "承認待ち"
+  },
+  "workflowStatus": {
+    "RUNNING": "実行中",
+    "COMPLETED": "完了",
+    "APPROVED": "完了（承認済み）",
+    "REJECTED": "却下",
+    "FAILED": "失敗",
+    "INSUFFICIENT_DATA": "データ不足",
+    "WAITING_FOR_HUMAN_APPROVAL": "承認待ち",
+    "REANALYSIS_REQUESTED": "再分析を依頼済み"
+  },
+  "risk": {
+    "LOW": "低",
+    "MODERATE": "中",
+    "HIGH": "高",
+    "SEVERE": "非常に高い",
+    "UNKNOWN": "不明"
+  },
+  "confidence": {
+    "LOW": "低",
+    "MEDIUM": "中",
+    "HIGH": "高",
+    "UNKNOWN": "不明"
+  },
+  "verdict": {
+    "ACTION_JUSTIFIED": "対応は妥当",
+    "MONITOR_SITUATION": "状況を注視",
+    "MORE_DATA_REQUIRED": "追加データが必要",
+    "NO_ACTION_REQUIRED": "対応は不要"
+  },
+  "dataStatus": {
+    "FACT": "事実",
+    "ASSUMPTION": "仮定",
+    "INFERENCE": "推論",
+    "UNKNOWN": "不明",
+    "SIMULATED": "シミュレーション",
+    "SUFFICIENT": "十分",
+    "PARTIAL": "一部"
+  },
+  "decision": {
+    "APPROVE": "承認",
+    "REJECT": "却下",
+    "REQUEST_REANALYSIS": "再分析"
+  },
+  "gate": {
+    "PASS": "合格",
+    "FAIL": "不合格",
+    "RETRY": "再試行",
+    "HUMAN_REVIEW": "人による確認",
+    "UNKNOWN": "不明"
+  },
+  "quality": {
+    "GOOD": "良好",
+    "PARTIAL": "一部",
+    "INSUFFICIENT": "不十分",
+    "UNKNOWN": "不明"
+  },
+  "path": {
+    "INFORMATION": "情報提供ルート",
+    "ANALYSIS": "分析ルート",
+    "FULL_REVIEW": "全面レビュー"
+  },
+  "event": {
+    "HEAT": "暑さ",
+    "FROST": "霜",
+    "STORM": "嵐",
+    "HEAVY_RAIN": "大雨",
+    "HAIL": "雹",
+    "THUNDERSTORM": "雷雨",
+    "SNOW": "雪",
+    "FLOOD": "洪水",
+    "DROUGHT": "干ばつ"
+  },
+  "errorKind": {
+    "INVALID_INPUT": "無効な入力",
+    "PROVIDER_UNAVAILABLE": "気象データソースに接続できないか、予報がありません",
+    "PLACE_NOT_RESOLVED": "地名を特定できませんでした",
+    "INVALID_WEATHER_DATA": "気象データが無効、不完全、または古くなっています",
+    "LLM_UNAVAILABLE": "言語モデルに接続できません",
+    "AGENT_TIMEOUT": "エージェントの制限時間を超えました",
+    "INVALID_AGENT_OUTPUT": "エージェントの出力がスキーマまたはルールのチェックを通過しなかったため、破棄されました",
+    "ML_MODEL_FAILURE": "ML モデルを使用できません",
+    "WORKFLOW_TIMEOUT": "ワークフローの制限時間を超えました",
+    "INTERNAL_ERROR": "内部エラー（詳細はサーバーログのみ）"
+  },
+  "fallback": {
+    "without_weather_analyst": "フォールバック: Weather Data Analyst AIエージェントなしでワークフローを続行します",
+    "code_summary": "フォールバック: 要約はプログラムコードで作成されます",
+    "without_ml": "フォールバック: ML の結果なしでワークフローを続行します",
+    "none": "フォールバックなし: ワークフローを制御された形で終了します"
+  },
+  "summary": {
+    "running": "実行中 …",
+    "retrying": "{category} のため再試行 {retries} 回目 …",
+    "skipped_routing": "スキップ – リスク {level}（ルーティングルール）",
+    "skipped_no_ml": "スキップ – ML モデルが設定されていません",
+    "skipped_no_risk_agent": "スキップ – リスクエージェントなし（ルーティングルール）",
+    "skipped_no_impact": "スキップ – 並列の影響分析なし（ルーティングルール）",
+    "skipped_no_governance": "スキップ – ガバナンスレビューなし（ルーティングルール）",
+    "skipped": "スキップ",
+    "failed": "エラー: {category}",
+    "input_ok_simulated": "地名「{place}」を確認しました。データソース: シミュレーションのテストデータです。",
+    "input_ok_real": "地名「{place}」を確認しました。データソース: 実データ（モデル値）です。",
+    "fetch_ok": "ソース: {source} · 現在の気象データと 24 時間予報を読み込みました。",
+    "fetch_no_forecast": "ソース: {source} · 現在の気象データを読み込みました。予報は利用できません。",
+    "data_quality": "データ品質 {quality} → ゲート {decision}",
+    "no_ml_result": "ML の結果はありません",
+    "ml": "ML 予測: {label}（{model}）。レベルは変更しません。",
+    "risk_assessment": "評価可能な最も高い気象レベル: {level}（{events}）",
+    "no_routing": "ルーティングなし",
+    "routing_approval": "リスク {level} → {path} · AIエージェント {count} 個 · 人による承認が必要です",
+    "routing_no_approval": "リスク {level} → {path} · AIエージェント {count} 個 · 人による承認は不要です",
+    "gate_done": "ゲートを実行しました",
+    "gate": "ゲートの判定: {decision}",
+    "fan_in": "{total} 件中 {done} 件の分析を統合しました",
+    "waiting_approval": "人による判断を待っています: 承認、却下、または再分析を選択してください。",
+    "decision": "判断: {action}",
+    "done": "完了",
+    "no_validated_output": "検証済みの出力はありません",
+    "agent_weather_risk": "リスク: {level} · 事象: {events} · 信頼度: {confidence}",
+    "agent_claims": "関連度: {relevance} · 損害件数: {volume}",
+    "agent_devils_advocate": "判定: {verdict}"
+  },
+  "approval": {
+    "not_required_automation": "人による承認は不要です（自動化レベル {automation_level}、対策の提案なし）",
+    "not_required_routing": "人による承認は不要です（ルーティングルール: リスク {level}、{path}、エスカレーションルールは発動していません）",
+    "not_required_stopped": "人による承認は不要です（ルーティング前にワークフローが終了しました）",
+    "required_rule_and_gate": "人による承認が必要です – 理由: ルーティングルール（リスク {level}）、ガバナンスゲート: 人による確認",
+    "required_rule": "人による承認が必要です – 理由: ルーティングルール（リスク {level}）",
+    "required_gate": "人による承認が必要です – 理由: ガバナンスゲート（人による確認）",
+    "required_other": "人による承認が必要です – 理由: エスカレーションルール",
+    "title": "⏸ 人による承認 – 承認待ち",
+    "summary_title": "要約（Weather Orchestrator AIエージェント）",
+    "summary_title_fallback": "要約（コードによるフォールバック）",
+    "risk": "リスク",
+    "measures": "推奨される対策（未実行）",
+    "devils_advocate": "Devil's Advocate",
+    "not_run": "未実行",
+    "confidence_quality": "信頼度／データ品質",
+    "more": "その他の詳細",
+    "insurance": "保険との関連（仮説）",
+    "claims": "保険金請求との関連",
+    "governance": "ガバナンス上の所見",
+    "note": "AI は判断を支援します。顧客への連絡が自動で送信されることはありません。",
+    "hint": "注意: {note}",
+    "approve": "承認する",
+    "reject": "却下する",
+    "reanalyze": "再分析する",
+    "comment": "コメント（任意）",
+    "comment_placeholder": "個人情報は入力しないでください。",
+    "rounds": "再分析: {round} 回（最大 {max} 回）",
+    "limit_reached": "再分析の上限回数に達しました",
+    "saving": "判断を保存しています …",
+    "saved": "判断と日時を監査証跡に保存しました。",
+    "saved_comment": "判断、日時、コメントを監査証跡に保存しました。",
+    "not_saved": "保存されませんでした: {message}",
+    "approved_message": "✔ 承認しました – ステータスは完了です。自動で実行・送信されるものはありません。",
+    "rejected_message": "✖ 却下しました – 制御された形で終了します。対策は実施されません。",
+    "reanalysis_message": "↻ 再分析 – 新しい実行を開始します。",
+    "confirmed": "決定「{action}」（{time}）を監査証跡に保存しました。",
+    "confirmed_comment": "コメント："
+  },
+  "reasoning": {
+    "weather_data": "エージェントによるデータの状態: {data_status}",
+    "insurance": "関連性に関する仮説です。損害予測や保険評価ではありません。",
+    "claims": "関連度 {relevance}。損害件数は不明です（業務データなし）。",
+    "prevention": "人向けの提案です。実行されたり顧客に送信されたりすることはありません。",
+    "governance": "人による監督の要否: {oversight}",
+    "devils_advocate": "判定 {verdict}、データは十分: {sufficient}、リスクの過大評価の可能性: {overstated}",
+    "orchestrator": "検証済みの部分結果をまとめたものです。",
+    "orchestrator_fallback": "AI を使わない要約です（コードによるフォールバック）。",
+    "input": "入力の長さと文字はプログラムコードで確認します。",
+    "fetch": "値はデータ品質チェックの後にのみ使用されます。",
+    "gate": "プログラムによるチェックです。ゲートはエスカレーションまたは停止のみ行えます。",
+    "ml": "ML の結果は表示され、リスクエージェントに渡されますが、ルールのレベルは変更しません。",
+    "risk_assessment": "ルールに基づく例示的なしきい値です（プログラムコード、LLM なし）。保険リスクではありません。",
+    "routing": "ルーティングルールはコード内のデータです（routing.DEFAULT_RULES）。LLM は判断しません。",
+    "fan_in": "すべての並列分析を待ち、検証済みの結果のみを取り込みます。"
+  },
+  "source": {
+    "input": "チャットでの入力",
+    "weather": "{name}",
+    "code": "プログラムコード（{module}）",
+    "agent": "検証済みのエージェント出力（{schema}）· モデル {model}",
+    "code_fallback": "プログラムコード（フォールバック）",
+    "human": "人",
+    "ml": "ML モデル {model}"
+  },
+  "message": {
+    "started": "「{place}」のワークフロー {workflow_id} を開始しました。",
+    "started_reanalysis": "「{place}」のワークフロー {workflow_id} を開始しました · {previous} の再分析です。",
+    "routing_approval": "ルーティングの判断（コード）: リスク {level} → {path}。実行: {agents}。スキップ: {skipped}。人による承認: 必要です。",
+    "routing_no_approval": "ルーティングの判断（コード）: リスク {level} → {path}。実行: {agents}。スキップ: {skipped}。人による承認: 不要です。",
+    "finished": "ワークフローのステータス: {status}"
+  },
+  "result": {
+    "title": "🏁 結果",
+    "no_summary": "要約はありません。",
+    "rejected": "対策なし – 提案は却下されました。",
+    "errors": "エラー",
+    "audit": "監査証跡: 人による判断"
+  },
+  "common": {
+    "yes": "はい",
+    "no": "いいえ",
+    "none": "–"
+  },
+  "errors": {
+    "INVALID_PLACE": "地名が無効です。スイスの地名または郵便番号（2～100 文字）を入力してください（例: ベルン）。ワークフローは開始されていません。",
+    "QUESTION_TOO_LONG": "質問が長すぎます。ワークフローは開始されていません。",
+    "LOCATION_NOT_FOUND": "地名「{place}」が見つかりませんでした。ワークフローは開始されていません。",
+    "TOKEN_INVALID": "デモ用トークンが無効か、指定されていません。",
+    "STORE_UNAVAILABLE": "ワークフローの保存先を利用できません。",
+    "CONFIG_INVALID": "Weather Risk の設定が無効です。",
+    "WORKFLOW_NOT_FOUND": "ワークフローが見つかりません。",
+    "WORKFLOW_CHANGED": "ワークフローはすでに変更されています。",
+    "NOT_WAITING_FOR_APPROVAL": "このバージョンのワークフローは承認待ちではありません。",
+    "REANALYSIS_LIMIT": "再分析の上限回数（{max} 回）に達しました。承認または却下してください。",
+    "REANALYSIS_NOT_REQUESTED": "再分析が依頼されていないか、すでに開始されています。",
+    "COMMENT_PERSONAL_DATA": "コメントに個人情報（メールアドレスなど）を入力しないでください。",
+    "UNKNOWN_SCENARIO": "不明なシミュレーションシナリオです。",
+    "INVALID_REQUEST": "無効なリクエストです。",
+    "STREAM_FAILED": "ワークフローを保存または実行できませんでした。詳細はサーバーログのみに記録されます。",
+    "NETWORK": "ネットワークエラーです。接続を確認してください。",
+    "HTTP": "サーバーエラーです（HTTP {status}）。",
+    "LOAD_FAILED": "ワークフローを読み込めませんでした: {message}",
+    "REFRESH_FAILED": "ステータスを再読み込みできませんでした: {message}",
+    "WORKFLOW_RUNNING": "ワークフローはまだ実行中です。"
+  },
+  "translation": {
+    "from": {
+      "de": "ドイツ語から翻訳",
+      "en": "英語から翻訳",
+      "fr": "フランス語から翻訳",
+      "ja": "日本語から翻訳"
+    },
+    "pending": "エージェントのテキストを翻訳しています…",
+    "after_finish": "エージェントのテキストは{language}です。ワークフロー完了後に翻訳されます。",
+    "unavailable": "現在翻訳を利用できません。エージェントのテキストは原文（{language}）で表示しています。",
+    "rejected": "翻訳はチェックに合格しなかったため破棄しました。エージェントのテキストは原文（{language}）で表示しています。",
+    "show_original": "原文を表示",
+    "show_translation": "翻訳を表示",
+    "pending_short": "翻訳中…",
+    "unavailable_short": "翻訳できません – 原文"
+  }
+}

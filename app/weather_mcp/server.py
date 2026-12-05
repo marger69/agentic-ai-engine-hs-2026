@@ -103,7 +103,7 @@ async def get_current_swiss_weather(place: str) -> dict[str, Any]:
             matches = _exact_matches(await _geocode(client, place, "de"), name)
             if not matches:
                 translations = await asyncio.gather(
-                    *(_geocode(client, place, language) for language in ("fr", "it", "en"))
+                    *(_geocode(client, place, language) for language in ("fr", "it", "en", "ja"))
                 )
                 unique = {}
                 for candidates in translations:

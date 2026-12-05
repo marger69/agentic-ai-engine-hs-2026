@@ -1,5 +1,9 @@
 """Weather Risk Management KI-Agent in the chat: registration, flow in the chat, human approval.
 
+Since the i18n change the server sends codes (message codes with parameters, English status /
+level / verdict codes); the browser translates them. These tests therefore check codes, and
+tests/test_i18n.py checks that every code has a translation in all four languages.
+
 No LLM and no weather API are called: agents are replaced by ``FakeRunner`` and every run uses
 the SIMULATED weather provider. The numbered tests follow the change request (tests 1–10).
 """
@@ -124,7 +128,8 @@ def test_2_old_entry_points_are_removed_or_redirect_to_the_agent(client):
 
 def test_3_place_starts_the_workflow_and_steps_appear_in_order(client):
     events = start(client, "storm_severe", place="Bern")
-    assert events[0].event == "WORKFLOW_STARTED" and "«Bern»" in events[0].message
+    assert events[0].event == "WORKFLOW_STARTED"
+    assert events[0].message.code == "message.started" and events[0].message.params["place"] == "Bern"
     assert events[-1].event == "WORKFLOW_FINISHED"
     assert [e.sequence for e in events] == list(range(1, len(events) + 1))
     assert len({e.workflow_id for e in events}) == 1
@@ -135,30 +140,39 @@ def test_3_place_starts_the_workflow_and_steps_appear_in_order(client):
     # the routing decision comes from the code and is shown right after the router step
     router_done = next(i for i, e in enumerate(events) if e.step_id == "risk_router" and e.status == "COMPLETED")
     assert events[router_done + 1].event == "ROUTING_DECISION"
-    assert events[router_done + 1].message.startswith("Routing-Entscheidung (Code): Risiko SEVERE")
+    routing = events[router_done + 1].message
+    assert routing.code == "message.routing_approval" and routing.params["level"] == "SEVERE"
     for name in ORDER:
         assert final(events, name).status in ("COMPLETED", "SKIPPED", "WAITING", "FAILED")
     # short results and details (no chain-of-thought: only a short reasoning summary)
-    assert final(events, "fetch_weather").summary.startswith("Quelle: SIMULATED DATA")
+    assert final(events, "fetch_weather").summary.code == "summary.fetch_ok"
     risk = final(events, "weather_risk_agent")
-    assert risk.summary.startswith("Risiko: SEVERE · Ereignisse: ") and "Confidence: " in risk.summary
+    assert risk.summary.code == "summary.agent_weather_risk" and risk.summary.params["level"] == "SEVERE"
+    assert risk.summary.params["events"] and risk.summary.params["confidence"]
     assert risk.result.evidence and risk.result.unknowns and risk.result.confidence and risk.result.data_source
-    assert final(events, "claims_impact").summary.startswith("Relevanz: HIGH · Schadenvolumen: UNKNOWN")
-    assert final(events, "devils_advocate").summary.startswith("Verdict: MONITOR SITUATION")
+    claims = final(events, "claims_impact").summary
+    assert claims.code == "summary.agent_claims" and claims.params == {"relevance": "HIGH", "volume": "UNKNOWN"}
+    devil = final(events, "devils_advocate")
+    assert devil.summary.code == "summary.agent_devils_advocate"
+    assert devil.summary.params["verdict"] == "MONITOR_SITUATION" and devil.text
 
 
-def test_4_every_ai_agent_is_named_ki_agent_and_code_steps_are_marked(client):
+def test_4_every_ai_agent_is_typed_ai_agent_and_code_steps_are_marked(client):
+    # The server sends the English agent name and the step type; the browser builds the display
+    # name per language ("… KI-Agent" / "… AI Agent" / "Agent IA …" / "… AIエージェント", "(Code)").
     plan = {s.step_id: s for s in start(client, "calm")[0].steps}
     for name in ORDER:
-        if name in AI_STEPS:
-            assert "KI-Agent" in plan[name].step_name and plan[name].step_type == "AI AGENT"
-        elif name != "human_gate":
-            assert plan[name].step_name.endswith("(Code)"), plan[name].step_name
-    assert STEP_NAMES["weather_analysis"] == "Weather Data Analyst KI-Agent"
-    assert plan["human_gate"].step_name == "Human-Freigabe"
+        expected = "AI AGENT" if name in AI_STEPS else ("HUMAN" if name == "human_gate" else ("CODE", "ML"))
+        assert plan[name].step_type in expected, name
+        assert plan[name].step_name == STEP_NAMES[name]
+    assert STEP_NAMES["weather_analysis"] == "Weather Data Analyst"
+    de = json.loads(client.get("/static/i18n/locales/de.json").text)
+    assert de["agent"]["pattern"] == "{name} KI-Agent" and de["workflow"]["code_suffix"] == "(Code)"
+    assert [de["status"][s] for s in ("PENDING", "RUNNING", "COMPLETED", "SKIPPED", "FAILED", "WAITING")] == [
+        "Wartend", "Läuft", "Erledigt", "Übersprungen", "Fehler", "Freigabe nötig",
+    ]
     script = client.get("/static/js/weather_risk_chat.js").text
-    for label in ("WARTEND", "LÄUFT", "ERLEDIGT", "ÜBERSPRUNGEN", "FEHLER", "FREIGABE NÖTIG"):
-        assert label in script  # status as text (with an icon), not only colour
+    assert "STATUS_ICON" in script and 'label("status", value)' in script  # icon + text, not only colour
 
 
 # ---- 5–6: routing decides what runs ----------------------------------------------------------
@@ -169,12 +183,12 @@ def test_5_low_risk_skips_impact_agents_with_reason_and_needs_no_approval(client
     for step in ("weather_risk_agent", "insurance_impact", "claims_impact", "prevention", "orchestrator_summary"):
         skipped = final(events, step)
         assert skipped.status == "SKIPPED"
-        assert skipped.summary == "Übersprungen – Risiko LOW (Routing-Regel)"
+        assert skipped.summary.code == "summary.skipped_routing" and skipped.summary.params == {"level": "LOW"}
     gate = final(events, "human_gate")
-    assert gate.status == "SKIPPED" and gate.summary.startswith("Keine menschliche Freigabe erforderlich")
+    assert gate.status == "SKIPPED" and gate.summary.code.startswith("approval.not_required")
     result = outcome(events)
     assert result.workflow_status == "COMPLETED" and not result.human_approval_required
-    assert result.approval_reason.startswith("Keine menschliche Freigabe erforderlich")
+    assert result.approval.code.startswith("approval.not_required")
 
 
 @pytest.mark.parametrize("scenario,level", [("heat_high", "HIGH"), ("storm_severe", "SEVERE")])
@@ -193,9 +207,13 @@ def test_6_high_and_severe_run_parallel_agents_and_ask_for_approval(client, scen
     # content of the approval card
     assert result.summary and result.measures and result.devils_advocate_verdict == "MONITOR_SITUATION"
     assert result.confidence and result.data_quality
-    assert result.note == "Die KI unterstützt die Entscheidung. Es wird keine Kundenkommunikation automatisch versendet."
+    assert result.approval.code.startswith("approval.required")
+    de = json.loads(client.get("/static/i18n/locales/de.json").text)["approval"]
+    assert de["note"] == "Die KI unterstützt die Entscheidung. Es wird keine Kundenkommunikation automatisch versendet."
+    assert (de["approve"], de["reject"], de["reanalyze"], de["comment"]) == (
+        "Freigeben", "Ablehnen", "Neu analysieren", "Kommentar (optional)")
     script = client.get("/static/js/weather_risk_chat.js").text
-    assert all(label in script for label in ("Freigeben", "Ablehnen", "Neu analysieren", "Kommentar (optional)"))
+    assert all(key in script for key in ("approval.approve", "approval.reject", "approval.reanalyze", "approval.comment"))
     assert "b.disabled = true" in script  # buttons are disabled after the decision
 
 
@@ -212,7 +230,8 @@ def test_7_approve_completes_with_decision_time_and_comment_in_the_audit_trail(c
     assert "APPROVE" in audit["detail"] and "Plausibel" in audit["detail"] and audit["time"]
     replayed = client.get(f"{TEAM}/{result.workflow_id}/events").json()
     gate = [e for e in replayed if e["step_id"] == "human_gate" and e["event"] == "STEP_STATUS_CHANGED"][-1]
-    assert gate["status"] == "COMPLETED" and gate["summary"].startswith("Entscheidung: Freigegeben")
+    assert gate["status"] == "COMPLETED"
+    assert gate["summary"] == {"code": "summary.decision", "params": {"action": "APPROVE"}}
     assert replayed[-1]["outcome"]["decisions"][0]["comment"] == "Plausibel, Lage beobachten."
     assert decide(client, result, "APPROVE").status_code == 409  # decided once
 
@@ -239,7 +258,8 @@ def test_9_reanalysis_starts_a_new_run_in_the_chat_and_respects_the_limit(client
     assert not second.reanalysis_allowed
     assert client.post(f"{TEAM}/{first.workflow_id}/reanalysis/stream").status_code == 409  # started once
     limited = decide(client, second, "REQUEST_REANALYSIS")
-    assert limited.status_code == 409 and "Maximale Anzahl" in limited.json()["detail"]
+    assert limited.status_code == 409
+    assert limited.json()["detail"] == {"code": "REANALYSIS_LIMIT", "params": {"max": 1}}
     assert decide(client, second, "APPROVE").status_code == 200  # the person can still decide
 
 
@@ -252,8 +272,10 @@ def test_10_invalid_place_gives_a_clear_message_and_starts_no_workflow(client, m
     monkeypatch.setattr(team, "create_state", lambda *args, **kwargs: created.append(args))
     response = client.post(STREAM, json={"place": place, "data_source": "simulated", "scenario": "calm"})
     assert response.status_code == 422
-    assert response.json()["detail"].startswith("Ungültiger Ort. Bitte einen Schweizer Ort oder eine Postleitzahl")
-    assert "kein Workflow gestartet" in response.json()["detail"]
+    assert response.json()["detail"] == {"code": "INVALID_PLACE", "params": {}}
+    de = json.loads(client.get("/static/i18n/locales/de.json").text)["errors"]["INVALID_PLACE"]
+    assert de.startswith("Ungültiger Ort. Bitte einen Schweizer Ort oder eine Postleitzahl")
+    assert "kein Workflow gestartet" in de
     assert created == [] and client.runner.calls == []
 
 
@@ -272,7 +294,7 @@ def test_agent_failure_shows_category_retry_and_no_internals(client):
     events = sse(response)
     assert "secret-api-key-123" not in response.text and "Traceback" not in response.text
     retry = [e for e in steps(events, "insurance_impact") if e.status == "RUNNING" and e.retries == 1]
-    assert retry and "Wiederholung 1" in retry[0].summary
+    assert retry and retry[0].summary.code == "summary.retrying" and retry[0].summary.params["retries"] == 1
     failed = final(events, "insurance_impact")
     assert failed.status == "FAILED" and failed.retries == 1
     assert failed.error.category == "LLM_UNAVAILABLE" and failed.error.fallback == NO_FALLBACK
@@ -282,7 +304,7 @@ def test_agent_failure_shows_category_retry_and_no_internals(client):
     events = start(client, "heat_high")
     summary = final(events, "orchestrator_summary")
     assert summary.status == "FAILED" and summary.error.category == "AGENT_TIMEOUT"
-    assert summary.error.fallback.startswith("Fallback:")
+    assert summary.error.fallback == "fallback.code_summary"
     assert outcome(events).summary_source == "CODE_FALLBACK"
 
 
@@ -301,7 +323,9 @@ def test_simulated_data_is_labelled(client):
     assert events[0].simulated and outcome(events).simulated
     assert final(events, "fetch_weather").result.data_status == "SIMULATED"
     assert all(e.simulated for e in steps(events) if e.step_id not in ("input_validation", "human_gate"))
-    assert "SIMULATED DATA – keine realen Wetterdaten" in client.get("/static/js/weather_risk_chat.js").text
+    assert "workflow.simulated_banner" in client.get("/static/js/weather_risk_chat.js").text
+    de = json.loads(client.get("/static/i18n/locales/de.json").text)
+    assert de["workflow"]["simulated_banner"] == "SIMULATED DATA – keine realen Wetterdaten"
 
 
 def test_decisions_require_a_waiting_workflow_and_no_personal_data(client):

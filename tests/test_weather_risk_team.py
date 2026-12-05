@@ -20,7 +20,22 @@ SETTINGS = Settings(
 )
 
 
+# Fixed texts of the fake LLM in the four output languages (no real LLM in tests).
+FAKE_TEXTS = {
+    "de": ("Zusammenfassung des Agents.", "Versicherungsexposition"),
+    "en": ("Summary of the agent.", "Insurance exposure"),
+    "fr": ("Résumé de l'agent.", "Exposition d'assurance"),
+    "ja": ("エージェントの要約です。", "保険のエクスポージャーは不明です。"),
+}
+
+
 def valid_output(name, payload):
+    output = _valid_output(name, payload)
+    summary, unknown = FAKE_TEXTS[payload.get("output_language", "de")]
+    return output.model_copy(update={"summary": summary, "unknowns": [unknown]})
+
+
+def _valid_output(name, payload):
     unknowns = ["Versicherungsexposition"]
     if name == "weather_data":
         status = {"GOOD": "SUFFICIENT", "PARTIAL": "PARTIAL", "INSUFFICIENT": "UNKNOWN"}[payload["data_quality"]]

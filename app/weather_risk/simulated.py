@@ -22,12 +22,30 @@ PLACES = {
     "bern": ("Bern", "Bern", 46.948, 7.447, 549.0),
     "zurich": ("Zürich", "Zürich", 47.377, 8.541, 408.0),
     "davos": ("Davos", "Graubünden", 46.802, 9.836, 1560.0),
+    "genf": ("Genf", "Genève", 46.204, 6.143, 375.0),
+}
+# Names of the simulated places in de / en / fr / ja (the real provider relies on Open-Meteo
+# geocoding, which knows many exonyms). Compared after case and accent folding.
+PLACE_ALIASES = {
+    "bern": ("Bern", "Berne", "ベルン"),
+    "zurich": ("Zürich", "Zurich", "Zuerich", "Zurigo", "チューリッヒ", "チューリヒ"),
+    "davos": ("Davos", "ダボス"),
+    "genf": ("Genf", "Geneva", "Genève", "Geneve", "Ginevra", "ジュネーブ", "ジュネーヴ"),
 }
 
 
 def _normalized(text: str) -> str:
     folded = unicodedata.normalize("NFKD", text.casefold())
     return "".join(char for char in folded if not unicodedata.combining(char)).strip()
+
+
+def resolve_place(place: str) -> str | None:
+    """Key of a simulated place for any of its names, or None if unknown."""
+    key = _normalized(place.split(",", 1)[0])
+    for name, aliases in PLACE_ALIASES.items():
+        if key in {_normalized(alias) for alias in aliases}:
+            return name
+    return None
 
 
 class SimulatedWeatherProvider:
@@ -40,8 +58,8 @@ class SimulatedWeatherProvider:
         self.scenario = scenario
 
     async def get_current_weather(self, place: str) -> dict:
-        key = _normalized(place.split(",", 1)[0])
-        if key not in PLACES:
+        key = resolve_place(place)
+        if key is None:
             return {
                 "status": "error", "code": "place_not_found",
                 "message": f"Simulierte Daten gibt es nur für: {', '.join(p[0] for p in PLACES.values())}.",

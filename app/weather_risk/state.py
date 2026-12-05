@@ -89,11 +89,17 @@ class Coordinates(BaseModel):
     elevation_m: float | None = None
 
 
+# Language of the free-text fields the agents write (summary, evidence, unknowns …).
+# Codes (levels, statuses, verdicts …) stay English in every language.
+OutputLanguage = Literal["de", "en", "fr", "ja"]
+
+
 class RequestInfo(BaseModel):
     place: str
     question: str = ""
     provider: Literal["mcp", "simulated"] = "mcp"
     scenario: str = "calm"
+    output_language: OutputLanguage = "de"
 
 
 class NodeRecord(BaseModel):
@@ -117,7 +123,8 @@ class WorkflowError(BaseModel):
 class AuditEvent(BaseModel):
     time: str = Field(default_factory=now_iso)
     category: Literal[
-        "SYSTEM", "DATA_SOURCE", "NODE", "ROUTING", "GATE", "AGENT_RESULT", "RETRY", "ERROR", "HUMAN"
+        "SYSTEM", "DATA_SOURCE", "NODE", "ROUTING", "GATE", "AGENT_RESULT", "RETRY", "ERROR", "HUMAN",
+        "TRANSLATION",
     ]
     action: str
     detail: str
@@ -129,7 +136,27 @@ class HumanDecision(BaseModel):
     # Neither a token nor a login identifies a person in this demo; no person is recorded.
     note: str = "keine Identität erfasst"
     # Optional free text of the decision (no identity; e-mail addresses are rejected by the API).
+    # It is never translated; ui_language records the UI language at the time of the decision.
     comment: str = ""
+    ui_language: OutputLanguage | None = None
+
+
+class TranslationRecord(BaseModel):
+    """A display translation of the agent texts of one workflow into one language.
+
+    Only a display aid: the original agent texts in the state stay authoritative and are
+    never changed. Codes, routing, gates and the decision are not touched by a translation.
+    """
+
+    source_language: OutputLanguage
+    target_language: OutputLanguage
+    time: str = Field(default_factory=now_iso)
+    model: str = ""
+    status: Literal["TRANSLATED", "REJECTED"]
+    # key (e.g. "step.prevention.evidence.0", "outcome.summary") -> translated text; empty if rejected
+    texts: dict[str, str] = Field(default_factory=dict)
+    # codes of failed checks of a rejected translation, e.g. NUMBERS_CHANGED
+    problems: list[str] = Field(default_factory=list)
 
 
 class WeatherRiskWorkflowState(BaseModel):
@@ -184,6 +211,8 @@ class WeatherRiskWorkflowState(BaseModel):
 
     human_approval_required: bool = False
     human_decisions: list[HumanDecision] = Field(default_factory=list)
+    # Cache of display translations of the agent texts, per target language (see translation.py).
+    translations: dict[str, TranslationRecord] = Field(default_factory=dict)
     # Set once a requested reanalysis was started: it can be started only once.
     successor_workflow_id: str | None = None
     # Set on a reanalysis: the workflow it replaces and how many reanalyses precede it.

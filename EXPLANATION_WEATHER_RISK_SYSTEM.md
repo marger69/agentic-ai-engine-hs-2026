@@ -518,6 +518,11 @@ Ehrliche Antwort: Für die Aufgabe selbst ist es **nicht zwingend**. Der Nutzen 
 | Agent neben dem Chat, Live-Ablauf je Schritt (SSE), Freigabekarte, Kommentar, Neuanalyse-Limit | **IMPLEMENTED** (Kapitel 25) |
 | Lauf überlebt Neustart des Webprozesses, fortsetzbarer Event-Stream | **PLANNED / POSSIBLE EXTENSION** |
 | Automatisierter Browser-Test (Playwright) der Chat-Seite | **PLANNED / POSSIBLE EXTENSION** |
+| Mehrsprachige Oberfläche (de/en/fr/ja), Codes im Backend, `output_language` | **IMPLEMENTED** (Kapitel 26) |
+| Mehrsprachiger Chat: Systemnachrichten aus Sprachdateien, Anzeige-Übersetzung der Agent-Texte mit Prüfung, Cache und Audit | **IMPLEMENTED** (Kapitel 26.5); Übersetzer in den Tests **SIMULATED** |
+| Welcome- und Summarizer-Agent: Antwort in der UI-Sprache, Verlauf beim Sprachwechsel übersetzt | **IMPLEMENTED** (nur Anzeige, Cache im Browser) |
+| Agent-Texte in vier Sprachen in den Tests | **SIMULATED** (feste Texte des Fake-LLM) |
+| Qualitätsvergleich der Risikoeinschätzung je Sprache, Prüfung der Übersetzungen durch Muttersprachler | **PLANNED** |
 | Metriken, externes Audit | **PLANNED** |
 | Cloud-Run-/Cloud-Storage-Betrieb live getestet | **nicht getestet** |
 
@@ -652,7 +657,7 @@ Agents                      │ Weather Risk Management KI-Agent
 - Der Live-Stream besteht nur, solange die Anfrage offen ist. Bricht der Browser ab, läuft der Workflow weiter und wird gespeichert; über `/?agent=weather_risk_agent&workflow_id=<id>` lässt er sich nach Abschluss neu laden. Verpasste Events werden nicht nachgeliefert, und der Chatverlauf überlebt kein Neuladen der Seite.
 - Der Lauf findet im Webprozess statt. Ein Neustart bricht ihn ab; er bleibt `RUNNING` (**PLANNED:** dauerhafter Job-Runner).
 - Der Chat nimmt nur einen Ort an. Datenquelle und Szenario wählt man über dem Eingabefeld; eine freie Frage an den Workflow gibt es im Chat nicht.
-- Die Browser-Darstellung ist nicht automatisiert getestet; Routen, Registrierung, Events und Endpoints prüfen die Tests über die echte App (**PLANNED:** Playwright-Test). Manuell geprüft wurde sie mit Headless Edge.
+- Die Browser-Darstellung des Ablaufs ist nur teilweise automatisiert getestet: Routen, Registrierung, Events und Endpoints prüfen die Tests über die echte App; Sprachwahl und übersetzte Darstellung prüft `tests/test_i18n_browser.py` mit Headless Edge (Kapitel 26). Ein vollständiger End-to-End-Test der Chat-Seite ist **PLANNED**.
 - Die Kurzbegründung ist eine vom Agent gelieferte Zusammenfassung, nicht seine internen Überlegungen. Ihre fachliche Richtigkeit wird nicht bewiesen, nur ihr Format und einige Regeln.
 
 ### 25.8 Diskussionsfrage
@@ -672,3 +677,119 @@ Anregungen für die Diskussion:
   - Welche Information auf der Freigabekarte würde Sie zum Ablehnen bewegen?
   - Wie verhindert man, dass «Freigeben» zur Routine-Bestätigung wird (Automation Bias)?
   - Sollte ein Kommentar beim Ablehnen Pflicht sein?
+
+---
+
+## 26. Mehrsprachigkeit
+
+Die Chat-Oberfläche gibt es auf **Deutsch (Standard), Englisch, Französisch und Japanisch** (**IMPLEMENTED**). Die Sprache wählt man oben rechts im Header (Flagge + `DE ▾`, Einträge mit Flagge und als Endonyme: Deutsch · English · Français · 日本語; die Flaggen – Deutschland, Vereinigtes Königreich, Frankreich, Japan – sind nur ein visueller Hinweis, denn eine Sprache ist kein Land: Deutsch und Französisch sind auch Schweizer Landessprachen). Der Wechsel wirkt sofort und ohne Neuladen; Chatverlauf und laufender Workflow bleiben erhalten. Technische Details, Dateistruktur und «Sprache hinzufügen» stehen in der [README.md](README.md) (*Multilingual UI*).
+
+### 26.1 Logik vs. Darstellung
+
+Die wichtigste Entscheidung: **Die Logik kennt keine Sprachen.** Risikostufen, Status, Entscheidungen, Verdicts und Datenstatus bleiben englische Codes (`HIGH`, `SKIPPED`, `APPROVE`, `MONITOR_SITUATION`). Routing, Gates, Schwellen, Tests und Audit Trail arbeiten nur mit diesen Codes. Erst der Browser übersetzt sie für die Anzeige (`HIGH` → *Hoch / High / Élevé / 高*).
+
+- Auch Meldungen schickt der Server als Code mit Parametern, z. B. `{"code": "summary.skipped_routing", "params": {"level": "LOW"}}`. Der Browser macht daraus *«Übersprungen – Risiko Niedrig (Routing-Regel)»* oder *«Skipped – risk Low (routing rule)»*.
+- Folge: Ein Sprachwechsel kann das Verhalten des Workflows **nicht** verändern. Das ist getestet: Alle fünf Szenarien ergeben in allen vier Sprachen dieselbe Abfolge von Schritten, Status und Routing-Parametern und denselben Audit Trail (**IMPLEMENTED**, `tests/test_i18n.py`).
+
+### 26.2 Statische UI-Texte vs. LLM-generierte Agent-Texte
+
+| | Statische UI-Texte | Agent-Texte |
+|---|---|---|
+| Beispiele | Buttons, Status, Freigabekarte, Fehlermeldungen | Zusammenfassung, Massnahmen, Evidence, Unknowns |
+| Herkunft | JSON-Dateien, von Menschen geschrieben | Gemini, zur Laufzeit erzeugt |
+| Sprache | wechselt sofort mit der Sprachwahl | `output_language` beim Start des Laufs |
+| Prüfung | identische Schlüssel in allen Dateien (Test) | Schema- und Regelprüfung, keine inhaltliche Prüfung |
+
+Der Browser schickt beim Start `output_language` mit. Der Wert wird im State und im Audit Trail gespeichert und an jeden Agent übergeben. Die Prompts sind für alle Sprachen gleich; eine Regel verlangt Freitext in `output_language` und strukturierte Felder als exakte englische Codes. Wechselt man die Sprache, nachdem ein Ergebnis da ist, werden die Systemtexte sofort neu dargestellt; die Agent-Texte werden als geprüfte Anzeige-Übersetzung gezeigt (Kapitel 26.5). UI- und Systemtexte werden **nie** zur Laufzeit von einem LLM übersetzt (Nicht-Ziel).
+
+In den Tests liefert das Fake-LLM feste Texte in allen vier Sprachen (**SIMULATED**). Wie gut Gemini wirklich auf Französisch oder Japanisch formuliert, ist **nicht evaluiert**.
+
+### 26.3 Risiko: unterschiedliche LLM-Qualität je Sprache
+
+Die Logik ist sprachneutral, die Agent-Texte sind es nicht.
+
+- Sprachmodelle sind in Englisch meist am besten trainiert. In anderen Sprachen können Texte ungenauer, vager oder anders gewichtet sein.
+- Fachbegriffe (Versicherung, Meteorologie) haben nicht in jeder Sprache eine eindeutige Entsprechung.
+- Die Output-Validierung prüft nur Muster. Erfundene Zahlen oder «gemessen»-Behauptungen erkennt sie in de/en/fr/ja nur, soweit die Muster reichen; in Japanisch ist das besonders lückenhaft.
+- Die Agents liefern ihre Bewertungen als Codes (z. B. `claims_relevance`, `verdict`). Diese Codes können je nach Antwortsprache anders ausfallen, weil das Modell in einer anderen Sprache «denkt». Die Regeln im Code bleiben gleich; die Agent-Einschätzung kann sich trotzdem unterscheiden.
+- Die menschliche Freigabe liest eine Zusammenfassung, deren Qualität von der Sprache abhängt.
+
+Bekannte Lücken (siehe README, *Known limitations (i18n)*):
+
+- Die Übersetzungen sind nicht von Muttersprachlern geprüft (`TODO(i18n-review)`).
+- Vom Code erzeugte technische Evidence-Texte und die Code-Fallback-Zusammenfassung sind deutsch.
+- Welcome- und Summarizer-Agent werden nicht sprachgesteuert.
+
+### 26.4 Diskussionsfrage
+
+**Darf die Qualität einer Risikoeinschätzung von der gewählten Sprache abhängen – und wie würden wir das prüfen?**
+
+Anregungen für die Diskussion:
+
+- **Fairness:** Eine Kundin aus Genf oder ein japanischsprachiger Mitarbeiter darf keine schlechtere Einschätzung bekommen. Darf das Werkzeug dann in einer Sprache angeboten werden, deren Qualität man nicht kennt?
+- **Was ist sprachunabhängig garantiert?** Risikostufe, Routing und Freigabepflicht kommen aus dem Code und sind getestet gleich. Unterschiede können nur in den Agent-Texten und in den Agent-Codes entstehen.
+- **Wie prüfen?** Mögliche Ansätze:
+  - ein Evaluationsset gleicher Szenarien in allen vier Sprachen;
+  - Vergleich der strukturierten Codes je Sprache (Verdict, Relevanz, Massnahmen-Kategorien), z. B. Übereinstimmungsrate;
+  - Bewertung der Freitexte durch Fachleute pro Sprache mit derselben Checkliste;
+  - Rückübersetzung als Hilfsmittel, nicht als Beweis;
+  - Monitoring in Produktion: Freigabe- und Ablehnungsquoten je Sprache.
+- **Ausweichstrategie:** Lieber englisch analysieren und nur übersetzen? Oder die Analyse nur in geprüften Sprachen anbieten und andernfalls klar warnen?
+
+### 26.5 Mehrsprachiger Chat
+
+Jede Nachricht im Chat erscheint in der gewählten Sprache, auch die bereits im Verlauf (**IMPLEMENTED**). Dafür gehört jede Nachricht zu genau einer Kategorie:
+
+| Kategorie | Beispiele | Übersetzung |
+|---|---|---|
+| **A – System- und Ablaufnachrichten** | Begrüssung, Schritte, Status, Routing, «Übersprungen», Fehler, Freigabekarte, Bestätigung der Entscheidung | Code + Sprachdatei, **deterministisch**, ohne LLM |
+| **B – Agent-Ergebnisse** | Kurz-Ergebnisse, Evidence, Unknowns, Massnahmen, Zusammenfassung | LLM-Text in `output_language`; für andere Sprachen eine **geprüfte Anzeige-Übersetzung** |
+| **C – Benutzereingaben** | Ort, Kommentar | **nie** übersetzt |
+
+**Systemnachrichten = Code + Sprachdateien.**
+
+- Der Server speichert und sendet keinen fertigen Satz, sondern einen Schlüssel mit Parametern, z. B. `message.routing_approval` mit `level=HIGH`.
+- Der Browser setzt den Satz bei jeder Anzeige neu zusammen. Ein Sprachwechsel übersetzt deshalb den ganzen Verlauf sofort, ohne LLM und immer gleich.
+- Datum und Zahlen werden als ISO- bzw. Zahlwert übertragen und je Locale formatiert.
+
+**Agent-Texte = LLM + Übersetzung mit Validierung.**
+
+- Die Agents schreiben in der Sprache, die beim Start aktiv war.
+- Wechselt man die Sprache, übersetzt ein eigener, klar abgegrenzter Schritt (`TranslationService`) **alle** Agent-Texte des Workflows in **einem** Aufruf. Das Ergebnis wird gecacht, pro Workflow und Sprache nur einmal.
+- Danach prüft der Code:
+  - gleiche Einträge,
+  - gleiche Zahlen,
+  - gleiche Codes (z. B. `SEVERE`).
+- Weicht etwas ab, wird die Übersetzung verworfen und das Original gezeigt.
+- Übersetzte Texte tragen ein Badge «Übersetzt aus Deutsch»; per Klick sieht man das Original.
+- Die Übersetzung ist **kein neuer Workflow-Lauf**: Risikostufe, Routing, Gates und Freigabe bleiben unverändert (getestet).
+- Dasselbe gilt für die Antworten der LLM-Chat-Agents (Welcome, Summarizer): Jede Anfrage enthält die UI-Sprache, das LLM soll in ihr antworten. Ältere Antworten im Verlauf werden beim Sprachwechsel gebündelt übersetzt, mit denselben Prüfungen und demselben Badge.
+- In den Tests übersetzt ein Fake-Übersetzer (**SIMULATED**).
+
+**Warum der Originaltext massgebend bleibt.**
+
+- Nur der Originaltext ist das, was der Agent tatsächlich geliefert hat und was die Schema- und Regelprüfung des Workflows bestanden hat.
+- Eine Übersetzung ist ein zweiter KI-Schritt mit eigener Fehlerquelle. Unsere Prüfung erkennt geänderte Codes und Zahlen, aber **keine Bedeutungsverschiebung**: Aus «wahrscheinlich» kann «möglicherweise» werden, ohne dass ein Code oder eine Zahl ändert.
+- Deshalb bleibt im State und im Audit Trail das Original gespeichert. Jede Übersetzung wird als eigener Eintrag protokolliert (Quell- und Zielsprache, Zeitpunkt, Modell, Prüfung OK oder verworfen).
+- Bei der Freigabe wird zusätzlich gespeichert, in welcher UI-Sprache entschieden wurde (`ui_language`). So lässt sich später nachvollziehen, ob jemand auf Basis einer Übersetzung entschieden hat.
+
+### 26.6 Diskussionsfrage
+
+**Wer ist verantwortlich, wenn eine maschinelle Übersetzung eine Risikoeinschätzung abschwächt?**
+
+Anregungen für die Diskussion:
+
+- **Mögliche Verantwortliche:**
+  - die Person, die freigibt (sie hätte das Original anschauen können);
+  - das Team, das die Übersetzung eingebaut hat (es wusste, dass die Prüfung keine Bedeutung erkennt);
+  - die Organisation, die das Werkzeug in dieser Sprache anbietet;
+  - der Modellanbieter.
+- **Was das System heute tut:**
+  - Badge «Übersetzt aus …» und das Original einen Klick entfernt;
+  - das Original bleibt massgebend; `ui_language` im Audit Trail;
+  - Codes wie `SEVERE` bleiben unübersetzt und unverändert.
+  - Reicht das, oder ist es nur ein Feigenblatt?
+- **Leitfragen:**
+  - Sollte eine Freigabe auf Basis einer Übersetzung nur erlaubt sein, wenn die Person das Original geöffnet hat?
+  - Wie würde man Abschwächungen messen (z. B. Fachleute bewerten Original und Übersetzung mit derselben Skala)?
+  - Wäre es besser, bei hohen Risikostufen gar nicht zu übersetzen, sondern in der UI-Sprache neu zu analysieren – mit dem Risiko, dass die Analyse selbst anders ausfällt (Kapitel 26.3)?

@@ -67,10 +67,10 @@ def test_unknown_place_does_not_return_prefix_match(mock_weather_api):
     responses.append(httpx.Response(200, json={"results": [
         {"name": "Bernex", "country_code": "CH", "latitude": 1, "longitude": 2},
     ]}))
-    responses.extend(httpx.Response(200, json={}) for _ in range(3))
+    responses.extend(httpx.Response(200, json={}) for _ in range(4))  # fr, it, en, ja
     result = asyncio.run(server.get_current_swiss_weather("Bern"))
     assert result["code"] == "place_not_found"
-    assert len(requests) == 4
+    assert len(requests) == 5
 
 
 def test_finds_translated_names_without_accepting_prefixes(mock_weather_api):
@@ -84,6 +84,7 @@ def test_finds_translated_names_without_accepting_prefixes(mock_weather_api):
         ]}),
         httpx.Response(200, json={}),
         httpx.Response(200, json={}),
+        httpx.Response(200, json={}),  # ja
         httpx.Response(200, json={
             "timezone": "Europe/Zurich",
             "current": {

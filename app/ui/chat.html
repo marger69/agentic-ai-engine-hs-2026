@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -11,16 +11,18 @@
 <body>
 
   <header>
-    <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()">&#9776;</button>
-    <h1>&#129302; Agentic AI Engineering</h1>
+    <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()" data-i18n-aria-label="header.toggle_sidebar">&#9776;</button>
+    <h1>&#129302; <span data-i18n="header.title">Agentic AI Engineering</span></h1>
     <div class="status">
       <div class="dot" id="status-dot"></div>
-      <span id="status-text">Disconnected</span>
+      <span id="status-text"></span>
     </div>
     <div class="session-info">
       <span id="session-id"></span>
-      <button id="new-session-btn" onclick="requestNewSession()" title="Start a new session">New Session</button>
+      <button id="new-session-btn" onclick="requestNewSession()" data-i18n="header.new_session" data-i18n-title="header.new_session_title">New Session</button>
     </div>
+    <!-- Language selection: top right of the global header -->
+    <div id="lang-switcher" class="lang-switcher"></div>
   </header>
 
   <div class="app-body">
@@ -31,37 +33,37 @@
     <!-- Sidebar -->
     <aside id="sidebar">
       <nav class="sidebar-nav">
-        <button class="sidebar-nav-btn active" data-tab="agents" onclick="switchSidebarTab('agents')" title="Agents">
-          <span class="nav-icon">🤖</span><span class="nav-label">Agents</span>
+        <button class="sidebar-nav-btn active" data-tab="agents" onclick="switchSidebarTab('agents')" data-i18n-title="sidebar.agents">
+          <span class="nav-icon">🤖</span><span class="nav-label" data-i18n="sidebar.agents">Agents</span>
         </button>
-        <button class="sidebar-nav-btn" data-tab="artifacts" id="artifacts-tab-btn" onclick="switchSidebarTab('artifacts')" style="display:none" title="Artifacts">
-          <span class="nav-icon">📎</span><span class="nav-label">Artifacts</span>
+        <button class="sidebar-nav-btn" data-tab="artifacts" id="artifacts-tab-btn" onclick="switchSidebarTab('artifacts')" style="display:none" data-i18n-title="sidebar.artifacts">
+          <span class="nav-icon">📎</span><span class="nav-label" data-i18n="sidebar.artifacts">Artifacts</span>
         </button>
-        <button class="sidebar-nav-btn" data-tab="memory" id="memory-tab-btn" onclick="switchSidebarTab('memory')" style="display:none" title="Memory">
-          <span class="nav-icon">🧠</span><span class="nav-label">Memory</span>
+        <button class="sidebar-nav-btn" data-tab="memory" id="memory-tab-btn" onclick="switchSidebarTab('memory')" style="display:none" data-i18n-title="sidebar.memory">
+          <span class="nav-icon">🧠</span><span class="nav-label" data-i18n="sidebar.memory">Memory</span>
         </button>
-        <button class="sidebar-nav-btn" data-tab="rag" id="rag-tab-btn" onclick="switchSidebarTab('rag')" style="display:none" title="RAG Documents">
-          <span class="nav-icon">🗂️</span><span class="nav-label">RAG Docs</span>
+        <button class="sidebar-nav-btn" data-tab="rag" id="rag-tab-btn" onclick="switchSidebarTab('rag')" style="display:none" data-i18n-title="sidebar.rag">
+          <span class="nav-icon">🗂️</span><span class="nav-label" data-i18n="sidebar.rag">RAG Docs</span>
         </button>
       </nav>
 
       <div class="sidebar-panel" id="panel-agents">
         <ul id="agent-list">
-          <!-- Populated dynamically from /api/agents -->
+          <!-- Populated dynamically from /api/v1/agents -->
         </ul>
       </div>
 
       <div class="sidebar-panel" id="panel-artifacts" style="display:none">
         <div class="current-agent-badge" id="artifact-agent-badge"></div>
         <div id="artifact-list" class="artifact-list">
-          <p class="artifact-empty">No artifacts yet.</p>
+          <p class="artifact-empty" data-i18n="sidebar.artifacts_empty"></p>
         </div>
       </div>
 
       <div class="sidebar-panel" id="panel-memory" style="display:none">
         <div class="current-agent-badge" id="memory-agent-badge"></div>
         <div id="memory-list" class="memory-list">
-          <p class="memory-empty">No memory facts yet.</p>
+          <p class="memory-empty" data-i18n="sidebar.memory_empty"></p>
         </div>
       </div>
 
@@ -69,10 +71,10 @@
         <div class="current-agent-badge" id="rag-agent-badge"></div>
         <div class="rag-import-bar">
           <input type="text" id="rag-gcs-input" placeholder="gs://bucket/path/to/file.pdf" />
-          <button id="rag-import-btn" onclick="importRagFile()">Import</button>
+          <button id="rag-import-btn" onclick="importRagFile()" data-i18n="sidebar.rag_import">Import</button>
         </div>
         <div id="rag-file-list" class="rag-file-list">
-          <p class="rag-empty">No documents yet.</p>
+          <p class="rag-empty" data-i18n="sidebar.rag_empty"></p>
         </div>
       </div>
     </aside>
@@ -86,35 +88,33 @@
       </div>
 
       <div class="typing-indicator" id="typing">
-        Agent is thinking<span>.</span><span>.</span><span>.</span>
+        <span data-i18n="chat.thinking">Agent is thinking</span><span>.</span><span>.</span><span>.</span>
       </div>
 
       <div id="file-preview-bar" class="file-preview-bar"></div>
-      <div id="upload-help" class="upload-help" style="display:none">
-        Upload one UTF-8 TXT or MD file, or a text-based PDF (max 2 MiB, 200,000 characters; PDF max 50 pages).
-      </div>
+      <div id="upload-help" class="upload-help" style="display:none" data-i18n="chat.upload_help"></div>
 
-      <!-- Options of the Weather Risk Management KI-Agent (shown only while it is selected) -->
+      <!-- Options of the Weather Risk Management agent (shown only while it is selected) -->
       <div id="wr-options" class="wr-options" hidden>
-        <label>Datenquelle
+        <label><span data-i18n="wr.source">Datenquelle</span>
           <select id="wr-source">
-            <option value="simulated">Simulierte Testdaten (SIMULATED DATA)</option>
-            <option value="real">Echte Daten (Open-Meteo, modelliert)</option>
-            <option value="">Server-Standard</option>
+            <option value="simulated" data-i18n="wr.source_simulated"></option>
+            <option value="real" data-i18n="wr.source_real"></option>
+            <option value="" data-i18n="wr.source_default"></option>
           </select>
         </label>
-        <label id="wr-scenario-field">Szenario
+        <label id="wr-scenario-field"><span data-i18n="wr.scenario">Szenario</span>
           <select id="wr-scenario">
-            <option value="calm">calm – ruhig (LOW)</option>
-            <option value="heat_moderate">heat_moderate – Hitze (MODERATE)</option>
-            <option value="heat_high">heat_high – starke Hitze (HIGH)</option>
-            <option value="winter_storm">winter_storm – Frost und Sturm</option>
-            <option value="storm_severe" selected>storm_severe – sehr starke Böen (SEVERE)</option>
+            <option value="calm" data-i18n="wr.scenario_calm"></option>
+            <option value="heat_moderate" data-i18n="wr.scenario_heat_moderate"></option>
+            <option value="heat_high" data-i18n="wr.scenario_heat_high"></option>
+            <option value="winter_storm" data-i18n="wr.scenario_winter_storm"></option>
+            <option value="storm_severe" selected data-i18n="wr.scenario_storm_severe"></option>
           </select>
         </label>
         <details>
-          <summary>Erweitert</summary>
-          <label>Demo-Token (nur falls der Server eines verlangt)
+          <summary data-i18n="wr.advanced">Erweitert</summary>
+          <label><span data-i18n="wr.token">Demo-Token</span>
             <input id="wr-token" type="password" autocomplete="off" />
           </label>
         </details>
@@ -122,13 +122,13 @@
 
       <div id="input-area">
         <input type="file" id="file-input" accept=".txt,.md,.pdf" hidden />
-        <button id="upload-btn" class="icon-btn" onclick="document.getElementById('file-input').click()" title="Attach files">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <button id="upload-btn" class="icon-btn" onclick="document.getElementById('file-input').click()" data-i18n-title="chat.attach" data-i18n-aria-label="chat.attach">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48" />
           </svg>
         </button>
-        <textarea id="user-input" rows="2" placeholder="Type or paste your message..."></textarea>
-        <button id="send-btn" onclick="sendMessage()">Send</button>
+        <textarea id="user-input" rows="2" data-i18n-placeholder="chat.placeholder"></textarea>
+        <button id="send-btn" onclick="sendMessage()" data-i18n="chat.send">Send</button>
       </div>
     </div>
 
@@ -137,14 +137,15 @@
   <!-- New-session confirmation modal -->
   <div id="confirm-modal" class="modal-overlay">
     <div class="modal-box">
-      <p class="modal-message">The current session and its conversation history will be deleted. Start a new session?</p>
+      <p class="modal-message" data-i18n="modal.new_session_text"></p>
       <div class="modal-actions">
-        <button id="modal-cancel" class="modal-btn modal-btn-cancel">Cancel</button>
-        <button id="modal-confirm" class="modal-btn modal-btn-confirm">New Session</button>
+        <button id="modal-cancel" class="modal-btn modal-btn-cancel" data-i18n="modal.cancel">Cancel</button>
+        <button id="modal-confirm" class="modal-btn modal-btn-confirm" data-i18n="modal.confirm">New Session</button>
       </div>
     </div>
   </div>
 
+  <script src="/static/js/i18n.js"></script>
   <script src="/static/js/weather_risk_chat.js"></script>
   <script src="/static/js/chat.js"></script>
 </body>

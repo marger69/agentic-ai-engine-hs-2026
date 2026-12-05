@@ -36,6 +36,8 @@ const ragGcsInput     = document.getElementById("rag-gcs-input");
 // ── State ───────────────────────────────────────────────────
 let ws = null;
 let currentAgentBubble = null;
+let currentAgentText = "";      // markdown of the answer being streamed
+let requestLanguage = "de";     // UI language when the current request was sent
 let selectedAgentId = null;
 let agents = [];
 let requestedAgentId = null;  // /?agent=<id>: selected once the socket is ready
@@ -46,6 +48,7 @@ let fileReadInProgress = false;
 let fileReadGeneration = 0;
 let isFirstConnect = true;
 let reconnectAttempts = 0;
+let connectionState = { key: "header.disconnected", params: null };
 let pendingAgentSwitch = false;  // true when the user explicitly requested a switch
 const MAX_RECONNECT_ATTEMPTS = 10;
 const BASE_RECONNECT_DELAY = 1000;  // ms
@@ -88,8 +91,11 @@ function renderAgentList() {
       '<span class="agent-icon">' + agent.icon + "</span>" +
       '<div class="agent-info">' +
         '<div class="agent-label">' + escapeHtml(agent.label) + " Agent</div>" +
-        '<div class="agent-desc">'  + escapeHtml(agent.description) + "</div>" +
+        '<div class="agent-desc"></div>' +
       "</div>";
+    I18n.bind(li.querySelector(".agent-desc"), function () {
+      return I18n.t("agents." + agent.id + ".description") || agent.description;
+    });
     li.onclick = () => selectAgent(agent.id);
     agentListEl.appendChild(li);
   }
@@ -97,6 +103,7 @@ function renderAgentList() {
 
 /** Display name: the registry's "name", else "<label> Agent". */
 function agentName(agent) {
+  if (agent.chat_mode === "workflow") return I18n.agentName(agent.label);
   return agent.name || agent.label + " Agent";
 }
 
@@ -108,7 +115,9 @@ function isWorkflowAgent(agentId) {
 
 function showWorkflowGreeting(agentId) {
   var meta = agents.find(function (a) { return a.id === agentId; });
-  appendMessage("agent", agentName(meta), meta.greeting || "Bitte gib einen Ort ein.", agentId);
+  appendMessage("agent", function () { return agentName(meta); }, function () {
+    return I18n.t("agents." + agentId + ".greeting") || meta.greeting || "";
+  }, agentId);
   if (requestedWorkflowId) {
     var id = requestedWorkflowId;
     requestedWorkflowId = null;
@@ -138,7 +147,8 @@ function highlightAgent(agentId) {
   // Data source / scenario only for the workflow agent
   var workflow = isWorkflowAgent(agentId);
   document.getElementById("wr-options").hidden = !workflow;
-  userInput.placeholder = workflow ? "Ort eingeben, z. B. Bern" : "Type or paste your message...";
+  userInput.dataset.i18nPlaceholder = workflow ? "chat.placeholder_place" : "chat.placeholder";
+  userInput.placeholder = I18n.t(userInput.dataset.i18nPlaceholder);
 
   // Show / hide Artifacts tab based on agent capabilities
   var agentMeta = agents.find(function (a) { return a.id === agentId; });
@@ -211,7 +221,7 @@ async function loadArtifacts() {
 function renderArtifactList(artifacts) {
   artifactListEl.innerHTML = "";
   if (artifacts.length === 0) {
-    artifactListEl.innerHTML = '<p class="artifact-empty">No artifacts yet.</p>';
+    artifactListEl.innerHTML = '<p class="artifact-empty" data-i18n="sidebar.artifacts_empty">' + escapeHtml(I18n.t("sidebar.artifacts_empty")) + '</p>';
     return;
   }
   artifacts.forEach(function (name) {
@@ -251,7 +261,7 @@ async function loadMemories() {
 function renderMemoryList(memories) {
   memoryListEl.innerHTML = "";
   if (memories.length === 0) {
-    memoryListEl.innerHTML = '<p class="memory-empty">No memory facts yet.</p>';
+    memoryListEl.innerHTML = '<p class="memory-empty" data-i18n="sidebar.memory_empty">' + escapeHtml(I18n.t("sidebar.memory_empty")) + '</p>';
     return;
   }
   memories.forEach(function (m) {
@@ -302,7 +312,7 @@ function formatBytes(bytes) {
 function renderRagFileList(files) {
   ragFileListEl.innerHTML = "";
   if (files.length === 0) {
-    ragFileListEl.innerHTML = '<p class="rag-empty">No documents yet.</p>';
+    ragFileListEl.innerHTML = '<p class="rag-empty" data-i18n="sidebar.rag_empty">' + escapeHtml(I18n.t("sidebar.rag_empty")) + '</p>';
     return;
   }
   files.forEach(function (f) {
@@ -315,7 +325,7 @@ function renderRagFileList(files) {
         '<div class="rag-file-name" title="' + escapeHtml(f.display_name || f.name) + '">' + escapeHtml(f.display_name || f.name) + '</div>' +
         sizeHtml +
       '</div>' +
-      '<button class="rag-file-delete" title="Remove from corpus" onclick="deleteRagFile(\'' + escapeHtml(f.name) + '\')">&#10005;</button>';
+      '<button class="rag-file-delete" title="' + escapeHtml(I18n.t("sidebar.rag_delete_title")) + '" onclick="deleteRagFile(\'' + escapeHtml(f.name) + '\')">&#10005;</button>';
     ragFileListEl.appendChild(item);
   });
 }
@@ -334,23 +344,23 @@ async function importRagFile() {
       ragGcsInput.value = "";
       loadRagFiles();
     } else {
-      alert("Import failed: " + (data.message || "Unknown error"));
+      alert(I18n.t("sidebar.rag_import_failed", { message: data.message || "–" }));
     }
   } catch (e) {
     console.error("Failed to import RAG file:", e);
-    alert("Import failed: " + e.message);
+    alert(I18n.t("sidebar.rag_import_failed", { message: e.message }));
   }
 }
 
 async function deleteRagFile(fileName) {
-  if (!confirm("Remove this document from the RAG corpus?")) return;
+  if (!confirm(I18n.t("sidebar.rag_delete_confirm"))) return;
   try {
     var resp = await fetch("/api/v1/rag/files?file_name=" + encodeURIComponent(fileName), { method: "DELETE" });
     var data = await resp.json();
     if (data.status === "ok") {
       loadRagFiles();
     } else {
-      alert("Delete failed: " + (data.message || "Unknown error"));
+      alert(I18n.t("sidebar.rag_delete_failed", { message: data.message || "–" }));
     }
   } catch (e) {
     console.error("Failed to delete RAG file:", e);
@@ -371,6 +381,12 @@ function selectAgent(agentId) {
 
 // ── WebSocket connection ────────────────────────────────────
 
+function setConnectionState(key, params) {
+  connectionState = { key: key, params: params || null };
+  statusText.textContent = I18n.t(key, params || undefined);
+}
+I18n.onChange(function () { setConnectionState(connectionState.key, connectionState.params); });
+
 function connect() {
   // Guard: don't open a new socket if one is already connecting or open
   if (ws && (ws.readyState === WebSocket.CONNECTING || ws.readyState === WebSocket.OPEN)) {
@@ -383,7 +399,7 @@ function connect() {
   ws.onopen = function () {
     reconnectAttempts = 0;
     statusDot.classList.add("connected");
-    statusText.textContent = "Connected";
+    setConnectionState("header.connected");
     sendBtn.disabled = false;
   };
 
@@ -392,13 +408,13 @@ function connect() {
     sendBtn.disabled = true;
 
     if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-      statusText.textContent = "Disconnected \u2013 please reload the page";
+      setConnectionState("header.reload");
       return;
     }
 
     var delay = Math.min(BASE_RECONNECT_DELAY * Math.pow(2, reconnectAttempts), 30000);
     reconnectAttempts++;
-    statusText.textContent = "Disconnected \u2013 reconnecting in " + Math.round(delay / 1000) + "s\u2026";
+    setConnectionState("header.reconnecting", { seconds: Math.round(delay / 1000) });
     setTimeout(connect, delay);
   };
 
@@ -419,7 +435,8 @@ function handleServerMessage(data) {
   if (data.type === "agent_ready") {
     highlightAgent(data.agent_id);
     if (data.session_id) {
-      sessionIdEl.textContent = "Session: " + data.session_id.slice(0, 8);
+      var shortId = data.session_id.slice(0, 8);
+      I18n.bind(sessionIdEl, function () { return I18n.t("header.session", { id: shortId }); });
       sessionIdEl.title = data.session_id;
     }
 
@@ -436,7 +453,7 @@ function handleServerMessage(data) {
       typingEl.classList.add("visible");
       sendBtn.disabled = true;
       userInput.disabled = true;
-      ws.send(JSON.stringify({ action: "message", message: "Hello!" }));
+      sendChatPayload({ action: "message", message: "Hello!" });
       return;
     }
 
@@ -444,8 +461,9 @@ function handleServerMessage(data) {
     if (pendingAgentSwitch) {
       pendingAgentSwitch = false;
       var agentMeta = agents.find(function (a) { return a.id === data.agent_id; });
-      var name = agentMeta ? agentName(agentMeta) : data.agent_id;
-      appendMessage("system", "System", "\uD83E\uDD16 Switched to " + name);
+      appendMessage("system", function () { return I18n.t("chat.system"); }, function () {
+        return I18n.t("agents.switched", { name: agentMeta ? agentName(agentMeta) : data.agent_id });
+      });
 
       // Workflow agent: fixed greeting, no LLM call
       if (isWorkflowAgent(data.agent_id)) { showWorkflowGreeting(data.agent_id); return; }
@@ -453,7 +471,7 @@ function handleServerMessage(data) {
       typingEl.classList.add("visible");
       sendBtn.disabled = true;
       userInput.disabled = true;
-      ws.send(JSON.stringify({ action: "message", message: "Hello! Please introduce yourself briefly." }));
+      sendChatPayload({ action: "message", message: "Hello! Please introduce yourself briefly." });
       return;
     }
 
@@ -463,7 +481,9 @@ function handleServerMessage(data) {
 
   if (data.type === "done") {
     typingEl.classList.remove("visible");
+    if (currentAgentBubble && currentAgentText) registerChatText(currentAgentBubble, currentAgentText, requestLanguage);
     currentAgentBubble = null;
+    currentAgentText = "";
     sendBtn.disabled = false;
     userInput.disabled = false;
     userInput.focus();
@@ -479,7 +499,11 @@ function handleServerMessage(data) {
   }
 
   if (data.type === "error") {
-    appendMessage("error", "System", data.content);
+    // Frame from the language files; the technical detail from the server is shown as sent.
+    var detail = data.content;
+    appendMessage("error", function () { return I18n.t("chat.system"); }, function () {
+      return I18n.t("chat.server_error", { detail: detail });
+    });
     typingEl.classList.remove("visible");
     currentAgentBubble = null;
     sendBtn.disabled = false;
@@ -490,6 +514,7 @@ function handleServerMessage(data) {
   // partial or final – stream into the agent bubble
   typingEl.classList.remove("visible");
 
+  currentAgentText = data.content || "";
   if (!currentAgentBubble) {
     currentAgentBubble = appendMessage("agent", friendlyAgentName(data.author), data.content, data.author);
   } else {
@@ -499,6 +524,112 @@ function handleServerMessage(data) {
 
   chatContainer.scrollTop = chatContainer.scrollHeight;
 }
+
+// ── LLM chat answers in the UI language (category B) ────────
+//
+// Every request carries ui_language: the server asks the chat agent to answer in it. After a
+// language switch, the answers already in the history are translated for display: all
+// missing answers in ONE request (POST /api/v1/chat/translations, one bundled LLM call per
+// source language, checked like the workflow agent texts), cached per message and language
+// in the page. The original stays one click away; user messages are never translated.
+
+var chatTexts = [];
+
+function sendChatPayload(payload) {
+  requestLanguage = I18n.language;
+  payload.ui_language = requestLanguage;
+  ws.send(JSON.stringify(payload));
+}
+
+function registerChatText(el, markdown, language) {
+  var body = el.querySelector(".message-body");
+  var badge = document.createElement("button");
+  badge.type = "button";
+  badge.className = "wr-tr-badge chat-tr-badge";
+  body.appendChild(badge);
+  var entry = {
+    id: "m" + chatTexts.length, content: el.querySelector(".content"), badge: badge,
+    original: markdown, language: language, translations: {}, pending: {}, showOriginal: false,
+  };
+  el.dataset.chatText = entry.id;
+  badge.addEventListener("click", function () {
+    var record = entry.translations[I18n.language];
+    if (!record || record.status !== "TRANSLATED") return;
+    entry.showOriginal = !entry.showOriginal;
+    renderChatText(entry);
+  });
+  chatTexts.push(entry);
+  renderChatText(entry);
+  if (I18n.language !== language) requestChatTranslations(I18n.language);
+}
+
+function renderChatText(entry) {
+  var language = I18n.language;
+  var record = language !== entry.language ? entry.translations[language] : null;
+  var translated = record && record.status === "TRANSLATED";
+  var showTranslation = translated && !entry.showOriginal;
+  entry.content.innerHTML = renderMarkdown(showTranslation ? record.text : entry.original);
+  entry.content.lang = showTranslation ? language : entry.language;
+  var badge = entry.badge;
+  badge.hidden = true;
+  badge.disabled = false;
+  badge.removeAttribute("aria-pressed");
+  badge.title = "";
+  if (language === entry.language) return;
+  if (translated) {
+    badge.hidden = false;
+    badge.textContent = I18n.t("translation.from." + entry.language);
+    badge.title = I18n.t(entry.showOriginal ? "translation.show_translation" : "translation.show_original");
+    badge.setAttribute("aria-pressed", String(entry.showOriginal));
+  } else if (entry.pending[language]) {
+    badge.hidden = false;
+    badge.disabled = true;
+    badge.textContent = I18n.t("translation.pending_short");
+  } else if (record) {
+    badge.hidden = false;
+    badge.disabled = true;
+    badge.textContent = I18n.t("translation.unavailable_short");
+  }
+}
+
+function requestChatTranslations(language) {
+  var missing = chatTexts.filter(function (e) {
+    return e.language !== language && !e.translations[language] && !e.pending[language];
+  }).slice(0, 40);
+  if (!missing.length) return;
+  missing.forEach(function (e) { e.pending[language] = true; renderChatText(e); });
+  var done = function (results) {
+    missing.forEach(function (e) {
+      delete e.pending[language];
+      var result = results && results[e.id];
+      // UNAVAILABLE / DISABLED / errors are not kept: the next switch tries again.
+      e.translations[language] = result
+        ? { status: result.status, text: result.text, transient: result.status !== "TRANSLATED" && result.status !== "REJECTED" }
+        : { status: "UNAVAILABLE", text: null, transient: true };
+      renderChatText(e);
+    });
+  };
+  fetch("/api/v1/chat/translations", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      target_language: language,
+      items: missing.map(function (e) { return { id: e.id, text: e.original, source_language: e.language }; }),
+    }),
+  })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (body) { done(body ? body.results : null); })
+    .catch(function () { done(null); });
+}
+
+I18n.onChange(function (language) {
+  chatTexts.forEach(function (e) {
+    Object.keys(e.translations).forEach(function (l) {
+      if (e.translations[l].transient && l !== language) delete e.translations[l];
+    });
+  });
+  requestChatTranslations(language);
+  chatTexts.forEach(renderChatText);
+});
 
 // ── Send user message ───────────────────────────────────────
 
@@ -515,7 +646,7 @@ function sendMessage() {
     var names = pendingFiles.map(function (f) { return "\uD83D\uDCCE " + f.name; }).join("\n");
     displayText = hasFiles && text ? names + "\n\n" + text : names;
   }
-  appendMessage("user", "You", displayText);
+  appendMessage("user", function () { return I18n.t("chat.you"); }, displayText);
 
   // Build payload
   var payload = { action: "message", message: text || "" };
@@ -524,7 +655,7 @@ function sendMessage() {
       return { name: f.name, mime: f.mime, data: f.base64 };
     });
   }
-  ws.send(JSON.stringify(payload));
+  sendChatPayload(payload);
 
   userInput.value = "";
   clearPendingFiles();
@@ -540,7 +671,7 @@ function sendMessage() {
  */
 function sendPlace(place) {
   if (!place || workflowRunning) return;
-  appendMessage("user", "You", place);
+  appendMessage("user", function () { return I18n.t("chat.you"); }, place);
   userInput.value = "";
   WeatherRiskChat.busy(WeatherRiskChat.start(place));
 }
@@ -557,13 +688,9 @@ WeatherRiskChat.busy = function (promise) {
 // ── DOM helpers ─────────────────────────────────────────────
 
 function appendMessage(role, author, text, agentId) {
+  // author and text may be functions: they are re-rendered when the language changes.
   var el = document.createElement("div");
   el.className = "message " + role;
-
-  // Agent messages get markdown rendering; others stay escaped
-  var bodyHtml = (role === "agent")
-    ? renderMarkdown(text)
-    : escapeHtml(text);
 
   // Look up icon for agent and user messages
   var iconHtml = "";
@@ -579,9 +706,16 @@ function appendMessage(role, author, text, agentId) {
   el.innerHTML =
     iconHtml +
     '<div class="message-body">' +
-      '<div class="author">' + escapeHtml(author) + "</div>" +
-      '<div class="content">' + bodyHtml + "</div>" +
+      '<div class="author"></div>' +
+      '<div class="content"></div>' +
     '</div>';
+  var authorNode = el.querySelector(".author");
+  var contentNode = el.querySelector(".content");
+  if (typeof author === "function") I18n.bind(authorNode, author);
+  else authorNode.textContent = author;
+  if (typeof text === "function") I18n.bind(contentNode, text);
+  else if (role === "agent") contentNode.innerHTML = renderMarkdown(text);  // agent messages get markdown
+  else contentNode.textContent = text;
   chatContainer.appendChild(el);
   chatContainer.scrollTop = chatContainer.scrollHeight;
   return el;
@@ -629,11 +763,11 @@ fileInput.addEventListener("change", function () {
   fileInput.value = "";  // reset so same file can be re-selected
   if (!file) return;
   if (!/\.(txt|md|pdf)$/i.test(file.name)) {
-    appendMessage("error", "System", "Unsupported file type. Use TXT, MD, or PDF.");
+    appendMessage("error", function () { return I18n.t("chat.system"); }, function () { return I18n.t("chat.file_unsupported"); });
     return;
   }
   if (!file.size || file.size > 2 * 1024 * 1024) {
-    appendMessage("error", "System", "The file must not be empty and must be at most 2 MiB.");
+    appendMessage("error", function () { return I18n.t("chat.system"); }, function () { return I18n.t("chat.file_size"); });
     return;
   }
   var reader = new FileReader();
@@ -651,7 +785,7 @@ fileInput.addEventListener("change", function () {
     renderFilePreview();
   };
   reader.onerror = function () {
-    appendMessage("error", "System", "Could not read the selected file. Please try again.");
+    appendMessage("error", function () { return I18n.t("chat.system"); }, function () { return I18n.t("chat.file_read_error"); });
   };
   reader.onloadend = function () {
     fileReadInProgress = false;
@@ -673,7 +807,7 @@ function renderFilePreview() {
     chip.innerHTML =
       '<span class="file-name">' + escapeHtml(f.name) + "</span>" +
       '<span class="file-size">' + formatFileSize(f.size) + "</span>" +
-      '<button class="file-remove" title="Remove">&times;</button>';
+      '<button class="file-remove" title="' + escapeHtml(I18n.t("chat.file_remove")) + '">&times;</button>';
     chip.querySelector(".file-remove").onclick = function () {
       pendingFiles.splice(idx, 1);
       renderFilePreview();
@@ -711,7 +845,7 @@ modalConfirm.addEventListener("click", function () {
   confirmModal.classList.remove("visible");
   ws.send(JSON.stringify({ action: "new_session" }));
   chatContainer.innerHTML = "";
-  appendMessage("system", "System", "\uD83D\uDD04 Starting a new session\u2026");
+  appendMessage("system", function () { return I18n.t("chat.system"); }, function () { return I18n.t("chat.new_session_started"); });
   if (isWorkflowAgent(selectedAgentId)) showWorkflowGreeting(selectedAgentId);
 });
 
@@ -755,4 +889,7 @@ confirmModal.addEventListener("click", function (e) {
 // ── Boot ────────────────────────────────────────────────────
 
 // Connect only once the agent list is known, so ?agent=<id> and workflow agents are recognised.
-loadAgents().finally(connect);
+I18n.init().finally(function () {
+  setConnectionState("header.disconnected");
+  loadAgents().finally(connect);
+});

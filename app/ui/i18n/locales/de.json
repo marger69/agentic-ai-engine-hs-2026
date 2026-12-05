@@ -1,0 +1,371 @@
+{
+  "language": {
+    "label": "Sprache wählen",
+    "name": {
+      "de": "Deutsch",
+      "en": "Englisch",
+      "fr": "Französisch",
+      "ja": "Japanisch"
+    }
+  },
+  "header": {
+    "title": "Agentic AI Engineering",
+    "toggle_sidebar": "Seitenleiste ein-/ausblenden",
+    "connected": "Verbunden",
+    "disconnected": "Getrennt",
+    "reconnecting": "Getrennt – neuer Versuch in {seconds} s …",
+    "reload": "Getrennt – bitte Seite neu laden",
+    "session": "Session: {id}",
+    "new_session": "Neue Session",
+    "new_session_title": "Neue Session starten"
+  },
+  "sidebar": {
+    "agents": "Agents",
+    "artifacts": "Artefakte",
+    "memory": "Gedächtnis",
+    "rag": "RAG-Dokumente",
+    "artifacts_empty": "Noch keine Artefakte.",
+    "memory_empty": "Noch keine gespeicherten Fakten.",
+    "rag_empty": "Noch keine Dokumente.",
+    "rag_import": "Importieren",
+    "rag_import_failed": "Import fehlgeschlagen: {message}",
+    "rag_delete_confirm": "Dieses Dokument aus dem RAG-Korpus entfernen?",
+    "rag_delete_title": "Aus dem Korpus entfernen",
+    "rag_delete_failed": "Löschen fehlgeschlagen: {message}"
+  },
+  "agents": {
+    "greeting_agent": {
+      "description": "Begrüsst Studierende und hilft beim Einstieg."
+    },
+    "summaryzer_agent": {
+      "description": "Fasst Texte und Dokumente zusammen."
+    },
+    "weather_risk_agent": {
+      "description": "Analysiert Wetterrisiken für einen Ort und zeigt mögliche versicherungsrelevante Auswirkungen mit menschlicher Freigabe.",
+      "greeting": "Bitte gib einen Ort ein (z. B. Bern)."
+    },
+    "switched": "🤖 Gewechselt zu {name}"
+  },
+  "chat": {
+    "you": "Du",
+    "system": "System",
+    "thinking": "Agent denkt nach",
+    "placeholder": "Nachricht eingeben oder einfügen …",
+    "placeholder_place": "Ort eingeben, z. B. Bern",
+    "send": "Senden",
+    "attach": "Datei anhängen",
+    "upload_help": "Eine UTF-8-TXT- oder MD-Datei oder ein textbasiertes PDF hochladen (max. 2 MiB, 200 000 Zeichen; PDF max. 50 Seiten).",
+    "file_unsupported": "Nicht unterstützter Dateityp. Bitte TXT, MD oder PDF verwenden.",
+    "file_size": "Die Datei darf nicht leer und höchstens 2 MiB gross sein.",
+    "file_read_error": "Die Datei konnte nicht gelesen werden. Bitte erneut versuchen.",
+    "file_remove": "Entfernen",
+    "new_session_started": "🔄 Neue Session wird gestartet …",
+    "server_error": "Fehler vom Server: {detail}"
+  },
+  "modal": {
+    "new_session_text": "Die aktuelle Session und ihr Verlauf werden gelöscht. Neue Session starten?",
+    "cancel": "Abbrechen",
+    "confirm": "Neue Session"
+  },
+  "wr": {
+    "source": "Datenquelle",
+    "source_simulated": "Simulierte Testdaten (SIMULATED DATA)",
+    "source_real": "Echte Daten (Open-Meteo, modelliert)",
+    "source_default": "Server-Standard",
+    "scenario": "Szenario",
+    "scenario_calm": "calm – ruhig (LOW)",
+    "scenario_heat_moderate": "heat_moderate – Hitze (MODERATE)",
+    "scenario_heat_high": "heat_high – starke Hitze (HIGH)",
+    "scenario_winter_storm": "winter_storm – Frost und Sturm",
+    "scenario_storm_severe": "storm_severe – sehr starke Böen (SEVERE)",
+    "advanced": "Erweitert",
+    "token": "Demo-Token (nur falls der Server eines verlangt)"
+  },
+  "agent": {
+    "pattern": "{name} KI-Agent"
+  },
+  "workflow": {
+    "code_suffix": "(Code)",
+    "summary_suffix": "(Zusammenfassung)",
+    "step": {
+      "input_validation": "Eingabe prüfen",
+      "fetch_weather": "Wetterdaten laden",
+      "data_quality_gate": "Datenqualität prüfen",
+      "ml_assessment": "ML-Risikomodell, optional",
+      "risk_assessment": "Regelbasierte Risikobewertung",
+      "risk_router": "Routing-Entscheidung",
+      "risk_quality_gate": "Risiko-Qualitätsprüfung",
+      "fan_in": "Ergebnisse zusammenführen",
+      "governance_gate": "Governance-Gate",
+      "quality_gate": "Abschluss-Qualitätsprüfung",
+      "human_gate": "Human-Freigabe"
+    },
+    "simulated_banner": "SIMULATED DATA – keine realen Wetterdaten",
+    "parallel_analysis": "Parallel: {a} + {b}",
+    "parallel_impact": "Parallel: {agents}",
+    "parallel": "Parallel",
+    "duration": "{seconds} s",
+    "retries": "Retries: {count}",
+    "details": "Details",
+    "evidence": "Evidence",
+    "unknowns": "Unknowns",
+    "confidence": "Confidence",
+    "reasoning": "Kurzbegründung",
+    "data_source": "Datenquelle",
+    "error": "Fehler: {category}",
+    "reanalyze_in_language": "In aktueller Sprache neu analysieren",
+    "timezone_note": "Zeiten in Europe/Zurich"
+  },
+  "status": {
+    "PENDING": "Wartend",
+    "RUNNING": "Läuft",
+    "COMPLETED": "Erledigt",
+    "SKIPPED": "Übersprungen",
+    "FAILED": "Fehler",
+    "WAITING": "Freigabe nötig"
+  },
+  "workflowStatus": {
+    "RUNNING": "Läuft",
+    "COMPLETED": "Abgeschlossen",
+    "APPROVED": "Abgeschlossen (freigegeben)",
+    "REJECTED": "Abgelehnt",
+    "FAILED": "Fehler",
+    "INSUFFICIENT_DATA": "Unzureichende Daten",
+    "WAITING_FOR_HUMAN_APPROVAL": "Freigabe nötig",
+    "REANALYSIS_REQUESTED": "Neuanalyse angefordert"
+  },
+  "risk": {
+    "LOW": "Niedrig",
+    "MODERATE": "Mittel",
+    "HIGH": "Hoch",
+    "SEVERE": "Sehr hoch",
+    "UNKNOWN": "Unbekannt"
+  },
+  "confidence": {
+    "LOW": "Niedrig",
+    "MEDIUM": "Mittel",
+    "HIGH": "Hoch",
+    "UNKNOWN": "Unbekannt"
+  },
+  "verdict": {
+    "ACTION_JUSTIFIED": "Massnahmen gerechtfertigt",
+    "MONITOR_SITUATION": "Lage beobachten",
+    "MORE_DATA_REQUIRED": "Mehr Daten nötig",
+    "NO_ACTION_REQUIRED": "Keine Massnahmen nötig"
+  },
+  "dataStatus": {
+    "FACT": "Fakt",
+    "ASSUMPTION": "Annahme",
+    "INFERENCE": "Schlussfolgerung",
+    "UNKNOWN": "Unbekannt",
+    "SIMULATED": "Simuliert",
+    "SUFFICIENT": "Ausreichend",
+    "PARTIAL": "Teilweise"
+  },
+  "decision": {
+    "APPROVE": "Freigegeben",
+    "REJECT": "Abgelehnt",
+    "REQUEST_REANALYSIS": "Neu analysieren"
+  },
+  "gate": {
+    "PASS": "bestanden",
+    "FAIL": "nicht bestanden",
+    "RETRY": "Wiederholung",
+    "HUMAN_REVIEW": "menschliche Prüfung",
+    "UNKNOWN": "unbekannt"
+  },
+  "quality": {
+    "GOOD": "gut",
+    "PARTIAL": "teilweise",
+    "INSUFFICIENT": "unzureichend",
+    "UNKNOWN": "unbekannt"
+  },
+  "path": {
+    "INFORMATION": "Informationspfad",
+    "ANALYSIS": "Analysepfad",
+    "FULL_REVIEW": "Vollprüfung"
+  },
+  "event": {
+    "HEAT": "Hitze",
+    "FROST": "Frost",
+    "STORM": "Sturm",
+    "HEAVY_RAIN": "Starkregen",
+    "HAIL": "Hagel",
+    "THUNDERSTORM": "Gewitter",
+    "SNOW": "Schnee",
+    "FLOOD": "Hochwasser",
+    "DROUGHT": "Trockenheit"
+  },
+  "errorKind": {
+    "INVALID_INPUT": "Ungültige Eingabe",
+    "PROVIDER_UNAVAILABLE": "Wetterquelle nicht erreichbar oder Prognose nicht verfügbar",
+    "PLACE_NOT_RESOLVED": "Ort konnte nicht aufgelöst werden",
+    "INVALID_WEATHER_DATA": "Wetterdaten ungültig, unvollständig oder nicht aktuell",
+    "LLM_UNAVAILABLE": "Sprachmodell nicht erreichbar",
+    "AGENT_TIMEOUT": "Zeitlimit des Agents überschritten",
+    "INVALID_AGENT_OUTPUT": "Agent-Ausgabe hat die Schema- oder Regelprüfung nicht bestanden und wurde verworfen",
+    "ML_MODEL_FAILURE": "ML-Modell nicht verwendbar",
+    "WORKFLOW_TIMEOUT": "Zeitlimit des Workflows überschritten",
+    "INTERNAL_ERROR": "Interner Fehler (Details nur im Server-Log)"
+  },
+  "fallback": {
+    "without_weather_analyst": "Fallback: Workflow läuft ohne Weather Data Analyst KI-Agent weiter",
+    "code_summary": "Fallback: Zusammenfassung wird vom Programmcode erstellt",
+    "without_ml": "Fallback: Workflow läuft ohne ML-Ergebnis weiter",
+    "none": "Kein Fallback: Workflow wird kontrolliert beendet"
+  },
+  "summary": {
+    "running": "Läuft …",
+    "retrying": "Wiederholung {retries} nach {category} …",
+    "skipped_routing": "Übersprungen – Risiko {level} (Routing-Regel)",
+    "skipped_no_ml": "Übersprungen – kein ML-Modell konfiguriert",
+    "skipped_no_risk_agent": "Übersprungen – kein Risiko-Agent (Routing-Regel)",
+    "skipped_no_impact": "Übersprungen – keine parallelen Impact-Analysen (Routing-Regel)",
+    "skipped_no_governance": "Übersprungen – keine Governance-Prüfung (Routing-Regel)",
+    "skipped": "Übersprungen",
+    "failed": "Fehler: {category}",
+    "input_ok_simulated": "Ort «{place}» geprüft; Datenquelle: simulierte Testdaten.",
+    "input_ok_real": "Ort «{place}» geprüft; Datenquelle: echte Daten (modelliert).",
+    "fetch_ok": "Quelle: {source} · Aktuelle Wetterdaten und 24-Stunden-Prognose geladen.",
+    "fetch_no_forecast": "Quelle: {source} · Aktuelle Wetterdaten geladen; Prognose nicht verfügbar.",
+    "data_quality": "Datenqualität {quality} → Gate {decision}",
+    "no_ml_result": "Kein ML-Ergebnis",
+    "ml": "ML-Vorhersage: {label} ({model}); ändert keine Stufe.",
+    "risk_assessment": "Höchste bewertbare Wetterstufe: {level} ({events})",
+    "no_routing": "Kein Routing",
+    "routing_approval": "Risiko {level} → {path} · {count} KI-Agents · Human-Freigabe erforderlich",
+    "routing_no_approval": "Risiko {level} → {path} · {count} KI-Agents · keine Human-Freigabe nötig",
+    "gate_done": "Gate ausgeführt",
+    "gate": "Gate-Entscheid: {decision}",
+    "fan_in": "{done}/{total} Analysen zusammengeführt",
+    "waiting_approval": "Wartet auf eine menschliche Entscheidung: Freigeben, Ablehnen oder Neu analysieren.",
+    "decision": "Entscheidung: {action}",
+    "done": "Erledigt",
+    "no_validated_output": "Keine validierte Ausgabe",
+    "agent_weather_risk": "Risiko: {level} · Ereignisse: {events} · Confidence: {confidence}",
+    "agent_claims": "Relevanz: {relevance} · Schadenvolumen: {volume}",
+    "agent_devils_advocate": "Verdict: {verdict}"
+  },
+  "approval": {
+    "not_required_automation": "Keine menschliche Freigabe erforderlich (Automatisierungsstufe {automation_level}, keine Massnahmenvorschläge)",
+    "not_required_routing": "Keine menschliche Freigabe erforderlich (Routing-Regel: Risiko {level}, {path}, keine Eskalationsregel ausgelöst)",
+    "not_required_stopped": "Keine menschliche Freigabe erforderlich (Workflow vor dem Routing beendet)",
+    "required_rule_and_gate": "Menschliche Freigabe erforderlich – Auslöser: Routing-Regel (Risiko {level}); Governance-Gate: menschliche Prüfung",
+    "required_rule": "Menschliche Freigabe erforderlich – Auslöser: Routing-Regel (Risiko {level})",
+    "required_gate": "Menschliche Freigabe erforderlich – Auslöser: Governance-Gate (menschliche Prüfung)",
+    "required_other": "Menschliche Freigabe erforderlich – Auslöser: Eskalationsregel",
+    "title": "⏸ Human-Freigabe – Freigabe nötig",
+    "summary_title": "Zusammenfassung (Weather Orchestrator KI-Agent)",
+    "summary_title_fallback": "Zusammenfassung (Code-Fallback)",
+    "risk": "Risiko",
+    "measures": "Empfohlene Massnahmen (nicht ausgeführt)",
+    "devils_advocate": "Devil's Advocate",
+    "not_run": "nicht ausgeführt",
+    "confidence_quality": "Confidence / Datenqualität",
+    "more": "Weitere Details",
+    "insurance": "Versicherungsrelevanz (Hypothesen)",
+    "claims": "Claims-Relevanz",
+    "governance": "Governance-Befunde",
+    "note": "Die KI unterstützt die Entscheidung. Es wird keine Kundenkommunikation automatisch versendet.",
+    "hint": "Hinweis: {note}",
+    "approve": "Freigeben",
+    "reject": "Ablehnen",
+    "reanalyze": "Neu analysieren",
+    "comment": "Kommentar (optional)",
+    "comment_placeholder": "Keine Personendaten.",
+    "rounds": "Neuanalysen: {round} von max. {max}",
+    "limit_reached": "Maximale Anzahl Neuanalysen erreicht",
+    "saving": "Entscheidung wird gespeichert …",
+    "saved": "Entscheidung und Zeitpunkt im Audit Trail gespeichert.",
+    "saved_comment": "Entscheidung, Zeitpunkt und Kommentar im Audit Trail gespeichert.",
+    "not_saved": "Nicht gespeichert: {message}",
+    "approved_message": "✔ Freigegeben – Status Abgeschlossen. Es wird nichts automatisch ausgeführt oder versendet.",
+    "rejected_message": "✖ Abgelehnt – kontrollierter Abschluss. Es werden keine Massnahmen umgesetzt.",
+    "reanalysis_message": "↻ Neu analysieren – ein neuer Durchlauf startet.",
+    "confirmed": "Entscheidung «{action}» am {time} im Audit Trail gespeichert.",
+    "confirmed_comment": "Kommentar:"
+  },
+  "reasoning": {
+    "weather_data": "Datenstatus laut Agent: {data_status}",
+    "insurance": "Hypothesen zur möglichen Relevanz – keine Schadenprognose, keine Versicherungsbewertung.",
+    "claims": "Relevanz {relevance}; Schadenvolumen unbekannt (keine Betriebsdaten).",
+    "prevention": "Vorschläge für Menschen – nichts wird ausgeführt oder an Kunden gesendet.",
+    "governance": "Menschliche Aufsicht erforderlich: {oversight}",
+    "devils_advocate": "Verdict {verdict}; Daten ausreichend: {sufficient}; Risiko möglicherweise überschätzt: {overstated}",
+    "orchestrator": "Synthese der validierten Teilergebnisse.",
+    "orchestrator_fallback": "Synthese ohne KI (Code-Fallback).",
+    "input": "Länge und Zeichen der Eingabe werden vom Programmcode geprüft.",
+    "fetch": "Werte werden erst nach der Datenqualitätsprüfung verwendet.",
+    "gate": "Programmatische Prüfung; ein Gate kann nur eskalieren oder stoppen.",
+    "ml": "Das ML-Ergebnis wird angezeigt und an den Risiko-Agent übergeben, ändert aber keine Regelstufe.",
+    "risk_assessment": "Regelbasierte, illustrative Schwellen (Programmcode, kein LLM). Kein Versicherungsrisiko.",
+    "routing": "Routing-Regeln sind Daten im Code (routing.DEFAULT_RULES); kein LLM entscheidet.",
+    "fan_in": "Wartet auf alle parallelen Analysen und übernimmt nur validierte Ergebnisse."
+  },
+  "source": {
+    "input": "Eingabe im Chat",
+    "weather": "{name}",
+    "code": "Programmcode ({module})",
+    "agent": "Validierte Agent-Ausgabe ({schema}) · Modell {model}",
+    "code_fallback": "Programmcode (Fallback)",
+    "human": "Mensch",
+    "ml": "ML-Modell {model}"
+  },
+  "message": {
+    "started": "Workflow {workflow_id} gestartet für «{place}».",
+    "started_reanalysis": "Workflow {workflow_id} gestartet für «{place}» · Neuanalyse von {previous}.",
+    "routing_approval": "Routing-Entscheidung (Code): Risiko {level} → {path}. Ausgeführt: {agents}. Übersprungen: {skipped}. Human-Freigabe: erforderlich.",
+    "routing_no_approval": "Routing-Entscheidung (Code): Risiko {level} → {path}. Ausgeführt: {agents}. Übersprungen: {skipped}. Human-Freigabe: nicht erforderlich.",
+    "finished": "Workflow-Status: {status}"
+  },
+  "result": {
+    "title": "🏁 Ergebnis",
+    "no_summary": "Keine Zusammenfassung verfügbar.",
+    "rejected": "Keine Massnahmen – die Vorschläge wurden abgelehnt.",
+    "errors": "Fehler",
+    "audit": "Audit Trail: menschliche Entscheidung"
+  },
+  "common": {
+    "yes": "ja",
+    "no": "nein",
+    "none": "–"
+  },
+  "errors": {
+    "INVALID_PLACE": "Ungültiger Ort. Bitte einen Schweizer Ort oder eine Postleitzahl eingeben (2–100 Zeichen), z. B. Bern. Es wurde kein Workflow gestartet.",
+    "QUESTION_TOO_LONG": "Die Frage ist zu lang. Es wurde kein Workflow gestartet.",
+    "LOCATION_NOT_FOUND": "Der Ort «{place}» wurde nicht gefunden. Es wurde kein Workflow gestartet.",
+    "TOKEN_INVALID": "Ungültiges oder fehlendes Demo-Token.",
+    "STORE_UNAVAILABLE": "Workflow-Speicher nicht verfügbar.",
+    "CONFIG_INVALID": "Die Weather-Risk-Konfiguration ist ungültig.",
+    "WORKFLOW_NOT_FOUND": "Workflow nicht gefunden.",
+    "WORKFLOW_CHANGED": "Der Workflow wurde inzwischen geändert.",
+    "NOT_WAITING_FOR_APPROVAL": "Der Workflow wartet in dieser Version nicht auf eine Freigabe.",
+    "REANALYSIS_LIMIT": "Maximale Anzahl Neuanalysen ({max}) erreicht. Bitte freigeben oder ablehnen.",
+    "REANALYSIS_NOT_REQUESTED": "Keine Neuanalyse angefordert oder bereits gestartet.",
+    "COMMENT_PERSONAL_DATA": "Bitte keine personenbezogenen Daten (z. B. E-Mail-Adressen) im Kommentar.",
+    "UNKNOWN_SCENARIO": "Unbekanntes Simulationsszenario.",
+    "INVALID_REQUEST": "Ungültige Anfrage.",
+    "STREAM_FAILED": "Der Workflow konnte nicht gespeichert oder ausgeführt werden. Details nur im Server-Log.",
+    "NETWORK": "Netzwerkfehler. Bitte Verbindung prüfen.",
+    "HTTP": "Serverfehler (HTTP {status}).",
+    "LOAD_FAILED": "Workflow konnte nicht geladen werden: {message}",
+    "REFRESH_FAILED": "Status konnte nicht neu geladen werden: {message}",
+    "WORKFLOW_RUNNING": "Der Workflow läuft noch."
+  },
+  "translation": {
+    "from": {
+      "de": "Übersetzt aus Deutsch",
+      "en": "Übersetzt aus Englisch",
+      "fr": "Übersetzt aus Französisch",
+      "ja": "Übersetzt aus Japanisch"
+    },
+    "pending": "Agent-Texte werden übersetzt …",
+    "after_finish": "Die Agent-Texte sind auf {language} und werden nach Abschluss des Workflows übersetzt.",
+    "unavailable": "Übersetzung derzeit nicht verfügbar – Agent-Texte werden im Original ({language}) angezeigt.",
+    "rejected": "Übersetzung verworfen (Prüfung nicht bestanden) – Agent-Texte werden im Original ({language}) angezeigt.",
+    "show_original": "Original anzeigen",
+    "show_translation": "Übersetzung anzeigen",
+    "pending_short": "Wird übersetzt …",
+    "unavailable_short": "Übersetzung nicht verfügbar – Original"
+  }
+}
