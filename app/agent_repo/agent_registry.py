@@ -10,6 +10,7 @@ from google.adk.agents import LlmAgent
 
 from app.agent_repo.greeting_agent import greeting_agent
 from app.agent_repo.summaryzer_agent import summaryzer_agent
+from app.agent_repo.weather_risk_agent import weather_risk_agent
 
 
 AGENT_REGISTRY: dict[str, dict] = {
@@ -24,6 +25,12 @@ AGENT_REGISTRY: dict[str, dict] = {
         "label": "Summarizer",
         "description": "Summarizes text and documents.",
         "icon": "📄",
+    },
+    "weather_risk_agent": {
+        "agent": weather_risk_agent,
+        "label": "Weather Risk Management",  # the UI appends " Agent"
+        "description": "Analyses weather risks with possible insurance relevance for Swiss places.",
+        "icon": "🌦️",
     },
 }
 

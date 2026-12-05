@@ -57,7 +57,7 @@ flowchart TB
 
 **Schritt für Schritt**
 
-1. Der *Benutzer* gibt im *Frontend* Ort, Frage und Datenquelle ein (echt oder simuliert).
+1. Der *Benutzer* gibt im *Frontend* Ort, Frage und Datenquelle ein (echt oder simuliert), entweder im Dashboard oder im Chat beim **Weather Risk Management Agent**. Dieser Chat-Agent ist nur eine Dialogschicht: Sein einziges Tool startet denselben Workflow; Freigaben bleiben im Dashboard beim Menschen.
 2. Das *Backend* prüft ein optionales Demo-Token (ohne konfiguriertes Token ist die API offen), legt den Workflow im *Speicher* an und startet die *Workflow Engine*.
 3. Die Engine holt Daten vom *Weather Provider*. Der Provider ist austauschbar (Interface `WeatherProvider`).
 4. Ein optionales *ML-Modell* kann eine strukturierte Vorhersage liefern. Ohne Modell wird der Schritt übersprungen.

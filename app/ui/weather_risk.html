@@ -343,6 +343,12 @@
     const id = encodeURIComponent($("workflow-id").value.trim());
     perform(() => request(`/api/v1/weather-risk/team/${id}`));
   });
+  // A link such as /static/weather_risk.html?id=<workflow id> (from the chat agent) loads that workflow.
+  const presetId = new URLSearchParams(location.search).get("id");
+  if (presetId) {
+    $("workflow-id").value = presetId;
+    $("load").click();
+  }
 </script>
 </body>
 </html>

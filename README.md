@@ -377,7 +377,7 @@ Browser dashboard (app/ui/weather_risk.html)
 | `provider.py`, `simulated.py` | `WeatherProvider` interface, MCP provider, simulated provider |
 | `ml.py` | Optional `WeatherRiskModel` adapter |
 | `settings.py` | Environment-based configuration |
-| `storage.py`, `observability.py` | Persistence with optimistic concurrency; structured logging |
+| `storage.py`, `observability.py`, `service.py` | Persistence with optimistic concurrency; structured logging; "run and persist" shared by the API and the chat agent |
 | `workflow.py` | Original single-pass demo (kept) and shared weather models |
 
 #### Agents — IMPLEMENTED
@@ -546,12 +546,29 @@ updates. Cloud Run was not deployed or tested live.
 ```
 
 Open `http://localhost:8000/static/weather_risk.html` (or the **Weather Risk
-Demo** link), choose *Simulierte Testdaten* and a scenario for a deterministic
+Management Agent** link), choose *Simulierte Testdaten* and a scenario for a deterministic
 demo, or real data. Leave the token field empty unless you configured
 `WEATHER_RISK_DEMO_TOKEN`. The analysis is one request and takes
 up to about a minute for `HIGH`/`SEVERE` (8 LLM calls); the dashboard shows node
 statuses after completion, not live progress. Keep the workflow ID to reload a
 result. The MCP server can run in Docker as described in the previous section.
+
+#### Chat agent: Weather Risk Management Agent
+
+The same workflow is available in the chat: select **Weather Risk Management
+Agent** in the sidebar and ask, for example, *"Analysiere das Wetterrisiko in
+Bern"* (add *"mit simulierten Daten, Szenario Sturm"* for a deterministic
+demo). The chat agent (`app/agent_repo/weather_risk_agent/`) is a thin
+dialogue layer with **one tool**, `analyze_weather_risk`, which runs the
+code-controlled workflow, stores it (like the dashboard) and returns a compact
+result that the agent explains. It cannot decide anything: a required
+approval stays with a person, who follows the `dashboard_link` in the answer
+(`/static/weather_risk.html?id=<workflow id>`) to approve, reject or request a
+reanalysis. It uses real data by default and simulated data only if you ask for
+it; simulated results are labelled `SIMULATED DATA`. One request runs the whole
+workflow (up to about a minute, several model calls). If the result cannot be
+stored it is still shown, but it cannot be approved. Chat conversations are
+not part of the workflow audit trail.
 
 #### API (optional header `X-Weather-Risk-Token`, required only if a token is configured)
 
@@ -593,7 +610,7 @@ from the environment.
 #### Tests
 
 ```powershell
-& .\.venv\Scripts\python.exe -m pytest tests\test_weather_risk_team.py tests\test_weather_risk_components.py tests\test_weather_risk.py tests\test_weather_mcp.py tests\test_summaryzer_agent.py --no-cov
+& .\.venv\Scripts\python.exe -m pytest tests\test_weather_risk_team.py tests\test_weather_risk_components.py tests\test_weather_risk_agent.py tests\test_weather_risk.py tests\test_weather_mcp.py tests\test_summaryzer_agent.py --no-cov
 ```
 
 Control-flow tests use `SimulatedWeatherProvider` and a fake agent runner:

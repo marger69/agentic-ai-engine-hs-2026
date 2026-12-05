@@ -10,7 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from app.weather_risk import team
+from app.weather_risk import service, team
 from app.weather_risk.settings import Settings, load_settings
 from app.weather_risk.simulated import SCENARIOS
 from app.weather_risk.state import RequestInfo, WeatherRiskWorkflowState
@@ -92,16 +92,15 @@ async def run_team(
     info: RequestInfo, store: Store, settings: Settings, previous_id: str | None = None,
     state: WeatherRiskWorkflowState | None = None,
 ) -> WeatherRiskWorkflowState:
-    """Persist before and after the run, so a stored workflow can always be reloaded."""
-    state = state or team.create_state(info, settings)
-    state.record("SYSTEM", "workflow:created", "Manuelle Demo-Anfrage")
-    if previous_id:
-        state.record("SYSTEM", "workflow:reanalysis", f"Vorgaenger={previous_id}")
-    await store_call(store.create, state.model_dump(mode="json"))
-    state = await team.analyze_team(state, settings=settings)
-    state.version = 2
-    await store_call(store.update, state.model_dump(mode="json"), 1)
-    return state
+    """Persist before and after the run (shared logic in ``service``), mapping storage errors to HTTP."""
+    try:
+        result, _ = await service.run_and_persist(info, store, settings, previous_id=previous_id, state=state)
+    except StoreConflict as exc:
+        raise HTTPException(status_code=409, detail="Workflow wurde bereits geaendert.") from exc
+    except Exception as exc:
+        logger.exception("Weather-risk storage operation failed")
+        raise HTTPException(status_code=503, detail="Workflow-Speicher nicht verfuegbar.") from exc
+    return result
 
 
 @weather_risk_router.post(
