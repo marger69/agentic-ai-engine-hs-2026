@@ -1,0 +1,11 @@
+# Pinned to the versions of the main project's uv.lock / exam material (google-adk 2.14.1).
+google-adk==2.14.1
+a2a-sdk[http-server]==0.3.26
+google-genai==2.34.0
+pydantic==2.14.4
+httpx==0.28.1
+starlette==1.10.0
+sse-starlette==3.7.1
+fastapi==0.165.0
+uvicorn==0.54.0
+python-dotenv==1.2.4
