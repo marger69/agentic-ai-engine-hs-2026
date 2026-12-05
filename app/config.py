@@ -47,6 +47,11 @@ DEFAULT_AGENT_ID: str = os.getenv("DEFAULT_AGENT_ID", "greeting_agent")
 # gemini-3.5-flash is the newest Flash available in europe-west3).
 DEFAULT_LLM_MODEL: str = os.getenv("DEFAULT_LLM_MODEL", "gemini-3.5-flash")
 
+# Summarizer: also save every turn to the Memory Bank (after_agent_callback). Off by default:
+# each turn then sends the whole session for LLM extraction (costs). The memorize_session tool
+# saves only on request and works independently of this switch.
+SUMMARIZER_MEMORY_AUTOSAVE: bool = os.getenv("SUMMARIZER_MEMORY_AUTOSAVE", "FALSE").upper() == "TRUE"
+
 # External critique agent (A2A) used by the "Summarizer + Critique" workflow. Base URL of the
 # agent; its Agent Card is read from <url>/.well-known/agent-card.json. The key is sent in the
 # X-API-Key header (keep it in .env or Secret Manager, never in the repository).

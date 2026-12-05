@@ -43,6 +43,7 @@ AGENT_REGISTRY: dict[str, dict] = {
         "description": "Fasst Texte und Dokumente zusammen.",
         "icon": "📄",
         "documents": True,
+        "has_memory": True,  # Memory Bank: saves only on request ("Merk dir das")
     },
     "summary_review_agent": {
         "agent": summary_review_agent,
@@ -83,6 +84,15 @@ def handles_documents(agent_id: str | None) -> bool:
     return bool(AGENT_REGISTRY.get(agent_id or "", {}).get("documents"))
 
 
+def uses_memory(agent_id: str | None) -> bool:
+    """True if the agent's runner gets the Memory Bank service.
+
+    Document agents are excluded unless they opt in with ``has_memory``.
+    """
+    meta = AGENT_REGISTRY.get(agent_id or "", {})
+    return bool(meta.get("has_memory")) or not meta.get("documents")
+
+
 def stream_authors(agent_id: str | None) -> set[str] | None:
     """Authors whose events reach the chat; None means all."""
     authors = AGENT_REGISTRY.get(agent_id or "", {}).get("stream_authors")
@@ -106,6 +116,9 @@ def list_agents() -> list[dict]:
             "chat_mode": meta.get("chat_mode", "llm"),
             "greeting": meta.get("greeting"),
             "accepts_files": bool(meta.get("documents")),
+            "has_artifacts": bool(meta.get("has_artifacts")),
+            "has_memory": bool(meta.get("has_memory")),
+            "has_rag": bool(meta.get("has_rag")),
         }
         for agent_id, meta in AGENT_REGISTRY.items()
     ]

@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 
 from google.adk.agents import LlmAgent
-from google.adk.tools import google_search, url_context
+from google.adk.tools import google_search, load_memory, preload_memory, url_context
 from google.adk.tools.agent_tool import AgentTool
 from google.adk.tools.load_web_page import load_web_page
 from google.adk.tools.mcp_tool.mcp_session_manager import (
@@ -17,7 +17,14 @@ from mcp import StdioServerParameters
 
 from app import config
 from app.agent_repo.summaryzer_agent.prompt import SUMMARYZER_INSTRUCTION
-from app.agent_repo.summaryzer_agent.tools import count_summary, get_last_summary, save_summary_preference
+from app.agent_repo.summaryzer_agent.tools import (
+    autosave_session_to_memory,
+    count_summary,
+    get_last_summary,
+    memorize_session,
+    remember_fact,
+    save_summary_preference,
+)
 
 google_search_agent = LlmAgent(
     name="google_search_agent",
@@ -73,10 +80,16 @@ summaryzer_agent = LlmAgent(
     description="Summarizes text and uploaded documents.",
     instruction=SUMMARYZER_INSTRUCTION,
     output_key="last_summary",  # final answer of each turn -> session state
+    # Variant B: save every turn automatically (off by default, SUMMARIZER_MEMORY_AUTOSAVE).
+    after_agent_callback=autosave_session_to_memory if config.SUMMARIZER_MEMORY_AUTOSAVE else None,
     tools=[
         save_summary_preference,
         count_summary,
         get_last_summary,
+        memorize_session,
+        remember_fact,
+        preload_memory,  # code: searches the Memory Bank before every LLM request
+        load_memory,  # LLM: searches when it decides to
         AgentTool(agent=google_search_agent, propagate_grounding_metadata=True),
         AgentTool(agent=url_context_agent),
         AgentTool(agent=weather_agent),

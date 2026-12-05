@@ -9,7 +9,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai.types import Content, Part
 
 from app import config
-from app.agent_repo import get_agent, handles_documents, stream_authors
+from app.agent_repo import get_agent, handles_documents, stream_authors, uses_memory
 from app.handlers.agent_team_app import create_agent_app
 from app.handlers.session_handler import SessionHandler
 from app.context.artifacts.artifact_service_handler import artifact_service_handler
@@ -48,7 +48,7 @@ class AgentTeamHandler:
                 session_service=session_handler.service,
                 artifact_service=artifact_service_handler.service,
             )
-            if not documents and memory_bank_handler.service is not None:
+            if uses_memory(agent_id) and memory_bank_handler.service is not None:
                 runner_kwargs["memory_service"] = memory_bank_handler.service
 
             self.runner = Runner(**runner_kwargs)
@@ -101,7 +101,7 @@ class AgentTeamHandler:
             session_service=session_handler.service,
             artifact_service=artifact_service_handler.service,
         )
-        if not documents and memory_bank_handler.service is not None:
+        if uses_memory(self.agent_id) and memory_bank_handler.service is not None:
             runner_kwargs["memory_service"] = memory_bank_handler.service
         self.runner = Runner(**runner_kwargs)
         logger.info("Created new session", agent_id=self.agent_id, session_id=self.session_id)
@@ -164,12 +164,22 @@ class AgentTeamHandler:
             )
             if session is None:
                 return
+            # Names only (no arguments): which tools ran in the last turn. preload_memory never
+            # appears here, it is no function call (see google/adk/tools/preload_memory_tool.py).
+            last_invocation = session.events[-1].invocation_id if session.events else None
+            tool_calls = [
+                call.name
+                for event in session.events
+                if event.invocation_id == last_invocation
+                for call in event.get_function_calls()
+            ]
             logger.info(
                 "Session state after turn",
                 session_id=session.id,
                 app_name=session.app_name,
                 user_id=session.user_id,
                 event_count=len(session.events),
+                tool_calls=tool_calls,
                 state_keys=list(session.state.keys()),
                 # Document agents keep the user's text in the state: never log its content.
                 state="<omitted>" if documents else session.state,
