@@ -522,10 +522,10 @@ START → (agent_weather_data ‖ agent_weather_risk) → join_analysis → stag
 |---|---|
 | `Workflow(edges=[...])` | the graph; edges are built from the routed agents only (e.g. LOW: `START → agent_weather_data → stage_analysis → agent_orchestrator → stage_synthesis`) |
 | `START` | entry node |
-| `FunctionNode` `agent_<name>` | one agent call with the team's retry, timeout, schema and semantic checks (`Engine.run_agent_node`) |
+| `FunctionNode` `agent_<name>` | one agent call with the team's retry, timeout, schema and semantic checks (`Engine.run_agent_node`); returns the validated output as JSON, which ADK carries as **event output** |
 | tuple of nodes in an edge | **fan-out**: ADK runs the agents of a stage in parallel |
-| `JoinNode` `join_<stage>` | **fan-in**: waits for all agents of the stage (only for stages with more than one agent) |
-| `FunctionNode` `stage_<stage>` | applies the results in a fixed order (`Engine.apply_stage`), fallbacks for optional agents, stop on a failed required agent, then the stage gate (`risk_quality_gate`, `fan_in`, `governance_gate`) |
+| `JoinNode` `join_<stage>` | **fan-in**: waits for all agents of the stage and passes their outputs on as `{agent_<name>: output}` (only for stages with more than one agent) |
+| `FunctionNode` `stage_<stage>` | receives the outputs as `node_input`, validates them again and applies them in a fixed order (`Engine.apply_stage`), fallbacks for optional agents, stop on a failed required agent, then the stage gate (`risk_quality_gate`, `fan_in`, `governance_gate`) |
 | `InMemoryRunner(node=workflow)` | runs the graph in the process (`run_team_workflow`) |
 
 The steps before the agents (input validation, weather data, data quality gate,
@@ -540,10 +540,19 @@ Design decisions:
 - **Retries are the team's own (`Engine.attempt`), not ADK `RetryConfig`**: every
   attempt must appear in the state, the audit and the chat view, and a rejected
   output counts for the quality gate.
-- **Agent outputs do not travel as ADK events**: node events only carry a status
-  marker (`{"agent": ..., "status": "OK"}`); the validated Pydantic outputs enter
-  the state only through `Engine.store`. Results are applied in the fixed stage
-  order, whatever agent finishes first (`tests/test_adk_team_workflow.py`).
+- **Data passing via ADK event output (input/output propagation)**: an agent node
+  returns `{"agent", "status": "OK", "output": <JSON>}` or
+  `{"agent", "status": "FAILED", "kind", "node", "message"}`; ADK hands it to the
+  next node (through the `JoinNode`). There is no side channel between the nodes.
+  Event outputs are plain JSON, so the stage node validates them again with the
+  agent's schema (`Engine.received_output`); an output that does not match counts
+  as `INVALID_AGENT_OUTPUT` and never enters the state. `Engine.store` remains the
+  only way agent output enters the state. The `JoinNode` orders its dict by
+  finishing time, so results are applied in the fixed stage order
+  (`tests/test_adk_team_workflow.py`).
+- **No shared ADK session state**: the routing facts are already in the workflow
+  state that `build_payload` reads; a second copy in the ADK session would add a
+  second source of truth.
 - Routing with `Event(route=...)` is **not used**: the routing rules already decide
   which agents run before the graph is built, so the graph has no branches.
 

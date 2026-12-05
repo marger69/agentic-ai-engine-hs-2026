@@ -7,21 +7,31 @@ builds one ADK graph per run with the ADK workflow building blocks:
 
 * ``START``: entry of the graph.
 * ``FunctionNode`` per agent (``agent_<name>``): one agent call with the team's own retry,
-  timeout, schema and semantic checks (``Engine.run_agent_node``).
+  timeout, schema and semantic checks (``Engine.run_agent_node``). Its validated output is the
+  node's return value and travels as ADK event output (``Event.output``) to the next node.
 * Fan-out: a tuple of nodes in an edge, e.g. ``(agent_insurance, agent_claims, ...)`` – ADK
   runs them in parallel.
-* ``JoinNode`` (``join_<stage>``): fan-in – waits for every agent of the stage.
-* ``FunctionNode`` per stage (``stage_<stage>``): applies the results in a fixed order,
-  uses fallbacks for optional agents, stops on a failed required agent and runs the stage's
-  gate (risk quality gate, fan-in, governance gate).
+* ``JoinNode`` (``join_<stage>``): fan-in – waits for every agent of the stage and passes
+  their outputs on as one dict ``{agent_<name>: output}``.
+* ``FunctionNode`` per stage (``stage_<stage>``): receives the outputs as ``node_input``,
+  validates them again against the agent's schema, applies them in a fixed order, uses
+  fallbacks for optional agents, stops on a failed required agent and runs the stage's gate
+  (risk quality gate, fan-in, governance gate).
 
 Edges: ``START → agents of stage 1 → join → stage_1 → agents of stage 2 → join → stage_2 …``.
 A stage with one agent needs no join. Stages without planned agents are not in the graph.
 
+Data passing (ADK input/output propagation): an agent node returns
+``{"agent", "status": "OK", "output": <JSON of the validated model>}`` or
+``{"agent", "status": "FAILED", "kind", "node", "message"}``. ADK carries this as event output;
+there is no side channel between the nodes. The JoinNode orders its dict by finishing time,
+so the stage node applies the results in the fixed stage order. Event outputs are plain JSON,
+so the stage node validates them again (``AGENT_SCHEMAS``) before ``Engine.store`` – still the
+only way agent output enters the workflow state.
+
 Why the team's own retry and not ADK's ``RetryConfig``: every attempt is written to the
 state, the audit and the chat view, and a rejected output counts for the quality gate.
-The graph runs in ``InMemoryRunner`` (no state outside the process); the validated outputs
-stay in Python objects and only enter the workflow state through ``Engine.store``.
+The graph runs in ``InMemoryRunner`` (no state outside the process).
 """
 
 from __future__ import annotations
@@ -48,25 +58,37 @@ def planned_stages(planned: set[str] | list[str]) -> list[tuple[str, list[str]]]
             if any(name in chosen for name in names)]
 
 
+def node_name(name: str) -> str:
+    return f"agent_{name}"
+
+
 def _agent_node(engine: Engine, name: str) -> FunctionNode:
     async def run_agent(node_input: Any = None) -> dict:
-        # StepFailed is kept as a result (fallback or stop is decided by the stage node);
+        # StepFailed becomes a FAILED output (fallback or stop is decided by the stage node);
         # any other error ends the graph run and reaches analyze_team.
         from app.weather_risk.team import StepFailed
 
         try:
-            engine.stage_results[name] = await engine.run_agent_node(name)
-            return {"agent": name, "status": "OK"}
+            output = await engine.run_agent_node(name)
         except StepFailed as failure:
-            engine.stage_results[name] = failure
-            return {"agent": name, "status": "FAILED", "kind": failure.kind}
+            return {"agent": name, "status": "FAILED", "kind": failure.kind, "node": failure.node,
+                    "message": failure.message}
+        return {"agent": name, "status": "OK", "output": output.model_dump(mode="json")}
 
-    return FunctionNode(func=run_agent, name=f"agent_{name}")
+    return FunctionNode(func=run_agent, name=node_name(name))
+
+
+def stage_inputs(names: list[str], node_input: Any) -> dict[str, Any]:
+    """The agent outputs a stage node receives: the JoinNode's dict, or one agent's output."""
+    if len(names) == 1:
+        return {names[0]: node_input}
+    received = node_input if isinstance(node_input, dict) else {}
+    return {name: received.get(node_name(name)) for name in names}
 
 
 def _stage_node(engine: Engine, stage: str, names: list[str]) -> FunctionNode:
     async def apply_stage(node_input: Any = None) -> dict:
-        engine.apply_stage(stage, names)
+        engine.apply_stage(stage, names, stage_inputs(names, node_input))
         return {"stage": stage, "agents": names}
 
     return FunctionNode(func=apply_stage, name=f"stage_{stage}")
@@ -108,6 +130,6 @@ async def run_team_workflow(engine: Engine, planned: set[str] | list[str]) -> No
         message = types.Content(role="user", parts=[types.Part(
             text=json.dumps({"workflow_id": engine.state.workflow_id}))])
         async for _ in runner.run_async(user_id="workflow", session_id=session.id, new_message=message):
-            pass  # the nodes write to the engine state; events carry only status markers
+            pass  # agent outputs travel as event outputs; stage nodes store them in the state
     finally:
         await runner.close()

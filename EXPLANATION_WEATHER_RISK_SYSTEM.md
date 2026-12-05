@@ -177,16 +177,18 @@ flowchart LR
 | ADK-Baustein | Rolle im Team |
 |---|---|
 | `Workflow`, `START` | der Graph und sein Einstieg |
-| `FunctionNode` `agent_<name>` | ein Agent-Aufruf mit Retry, Timeout, Schema- und Inhaltsprüfung des Teams |
+| `FunctionNode` `agent_<name>` | ein Agent-Aufruf mit Retry, Timeout, Schema- und Inhaltsprüfung des Teams; gibt das geprüfte Ergebnis als JSON zurück (ADK-**Event-Output**) |
 | Tupel von Nodes in einer Kante | **Fan-out**: ADK startet die Agents einer Stufe parallel |
-| `JoinNode` | **Fan-in**: wartet, bis alle Agents der Stufe fertig sind |
-| `FunctionNode` `stage_<stufe>` | übernimmt die Ergebnisse in fester Reihenfolge, Fallback oder Stopp, danach das Gate der Stufe |
+| `JoinNode` | **Fan-in**: wartet, bis alle Agents der Stufe fertig sind, und reicht ihre Ergebnisse als ein Dict weiter |
+| `FunctionNode` `stage_<stufe>` | erhält die Ergebnisse als `node_input`, prüft sie erneut gegen das Schema, übernimmt sie in fester Reihenfolge, Fallback oder Stopp, danach das Gate der Stufe |
 
 Bewusst so entschieden:
 
 - **Kein `ParallelAgent`/`SequentialAgent`**: In ADK 2.x sind sie zugunsten von `Workflow` abgekündigt (deprecated).
 - **Eigene Retries statt ADK-`RetryConfig`**: Jeder Versuch muss im State, im Audit und im Chat sichtbar sein.
 - **Kein `Event(route=...)`**: Welche Agents laufen, entscheiden die Routing-Regeln schon vor dem Bau des Graphen. Der Graph selbst verzweigt deshalb nicht.
+- **Datenübergabe über ADK-Event-Output** (Input/Output Propagation): Die Ergebnisse fliessen nur über die Kanten des Graphen von Node zu Node, ohne Nebenweg über ein gemeinsames Python-Objekt. Weil Event-Outputs reines JSON sind, prüft der Stage-Node jedes Ergebnis erneut gegen das Schema des Agents. Was nicht passt, gilt als `INVALID_AGENT_OUTPUT` und gelangt nie in den State. In den State schreibt weiterhin nur `Engine.store`.
+- **Kein gemeinsamer ADK-Session-State**: Routing, Unwetter-Stufe und Sprache stehen schon im Workflow-State, aus dem `build_payload` liest. Eine zweite Kopie in der ADK-Session wäre eine zweite Wahrheitsquelle.
 - Die Schritte vor und nach den Agents (Validierung, Daten, Gates, Routing, menschliche Freigabe) bleiben normaler Code in `Engine.run`.
 
 ---

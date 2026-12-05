@@ -110,8 +110,6 @@ class Engine:
         self.raw_forecast: dict | None = None
         self.forecast_problem = ""
         self.fallbacks: set[str] = set()
-        # Results of the agent nodes of the running stage (model or StepFailed), see apply_stage.
-        self.stage_results: dict[str, Any] = {}
         self._started = time.perf_counter()
 
     # ----- building blocks -------------------------------------------------------------
@@ -451,8 +449,25 @@ class Engine:
             uncertainties=state.unknowns[:8] or ["Unsicherheiten siehe Liste der Unbekannten"],
         )
 
-    def apply_stage(self, stage: str, names: list[str]) -> None:
-        """Stage node after the ADK fan-in: apply the results in a fixed order, then the gate.
+    def received_output(self, name: str, event_output: Any) -> Any:
+        """An agent's output as it arrived via ADK event output: validated again, or StepFailed.
+
+        Event outputs are plain JSON. Whatever does not match the agent's schema counts as an
+        invalid agent output (no retry: the agent node has already used its attempts).
+        """
+        node = AGENT_NODES[name]
+        if not isinstance(event_output, dict) or event_output.get("agent") != name:
+            return StepFailed("INVALID_AGENT_OUTPUT", node, "Kein Ergebnis im ADK-Event erhalten.")
+        if event_output.get("status") == "FAILED":
+            return StepFailed(str(event_output.get("kind") or "INVALID_AGENT_OUTPUT"),
+                              str(event_output.get("node") or node), str(event_output.get("message") or ""))
+        try:
+            return AGENT_SCHEMAS[name].model_validate(event_output.get("output"))
+        except ValidationError:
+            return StepFailed("INVALID_AGENT_OUTPUT", node, "Ergebnis im ADK-Event entspricht nicht dem Schema.")
+
+    def apply_stage(self, stage: str, names: list[str], outputs: dict[str, Any]) -> None:
+        """Stage node after the ADK fan-in: apply the event outputs in a fixed order, then the gate.
 
         Optional agents fall back to code; a failed required agent stops the workflow.
         """
@@ -460,7 +475,7 @@ class Engine:
         state.record("NODE", f"stage:{stage}", "Parallel (ADK-Workflow): " + ", ".join(names))
         failed: list[StepFailed] = []
         for name in names:
-            result = self.stage_results.pop(name)
+            result = self.received_output(name, outputs.get(name))
             if isinstance(result, StepFailed):
                 if name in OPTIONAL_AGENTS:
                     self.fallbacks.add(name)

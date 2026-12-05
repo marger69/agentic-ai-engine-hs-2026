@@ -11,6 +11,7 @@ from app.weather_risk import adk_team_workflow as graph
 from app.weather_risk import team
 from app.weather_risk.agents import AGENTS
 from app.weather_risk.routing import ALL_AGENTS
+from app.weather_risk.state import RequestInfo
 from tests.test_weather_risk_team import FakeRunner, run_scenario, statuses
 
 
@@ -89,3 +90,56 @@ def test_agents_have_a_meaningful_description():
     for spec in AGENTS.values():
         label, _, text = spec.agent.description.partition(": ")
         assert label == spec.label and len(text) > 20
+
+
+def test_agent_outputs_travel_as_adk_event_outputs(monkeypatch):
+    seen: dict[str, object] = {}
+    original = team.Engine.apply_stage
+
+    def spy(self, stage, names, outputs):
+        seen[stage] = outputs
+        return original(self, stage, names, outputs)
+
+    monkeypatch.setattr(team.Engine, "apply_stage", spy)
+    result, _ = run_scenario("heat_high")
+    impact = seen["impact"]
+    assert list(impact) == ["insurance", "claims", "prevention"]
+    for name, event_output in impact.items():
+        assert event_output["agent"] == name and event_output["status"] == "OK"
+        assert isinstance(event_output["output"], dict)  # plain JSON in the event, no Python object
+    # what arrived in the event is exactly what entered the state (after re-validation)
+    assert result.insurance_impacts.model_dump(mode="json") == impact["insurance"]["output"]
+    assert result.workflow_status != "FAILED"
+
+
+def test_stage_inputs_from_join_and_from_a_single_agent():
+    assert graph.stage_inputs(["governance"], {"agent": "governance"}) == {"governance": {"agent": "governance"}}
+    joined = {"agent_claims": {"c": 1}, "agent_insurance": {"i": 1}}
+    assert graph.stage_inputs(["insurance", "claims", "prevention"], joined) == {
+        "insurance": {"i": 1}, "claims": {"c": 1}, "prevention": None}
+
+
+def test_tampered_event_output_is_rejected_before_the_state(monkeypatch):
+    original = graph.stage_inputs
+
+    def tamper(names, node_input):
+        outputs = original(names, node_input)
+        if "claims" in outputs:
+            outputs["claims"] = {**outputs["claims"], "output": {"unexpected": True}}
+        return outputs
+
+    monkeypatch.setattr(graph, "stage_inputs", tamper)
+    result, _ = run_scenario("heat_high")
+    assert result.claims_impacts is None  # never stored
+    assert result.workflow_status == "FAILED"
+    assert any(e.kind == "INVALID_AGENT_OUTPUT" and "ADK-Event" in e.message for e in result.errors)
+
+
+def test_failure_of_an_optional_agent_arrives_as_event_output_and_uses_the_fallback():
+    result, _ = run_scenario("heat_high", runner=FakeRunner(behaviors={"orchestrator": KeyError("boom")}))
+    assert result.final_summary_source == "CODE_FALLBACK"
+    assert any(e.message.startswith("Fallback aktiv") for e in result.errors)
+
+
+def test_no_side_channel_between_the_nodes():
+    assert not hasattr(team.Engine(team.create_state(RequestInfo(place="Bern"))), "stage_results")
