@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Agentic AI Engineering – Chat</title>
   <link rel="stylesheet" href="/static/css/chat.css" />
+  <link rel="stylesheet" href="/static/css/weather_risk_chat.css" />
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
@@ -12,7 +13,6 @@
   <header>
     <button class="sidebar-toggle" id="sidebar-toggle" onclick="toggleSidebar()">&#9776;</button>
     <h1>&#129302; Agentic AI Engineering</h1>
-    <a href="/static/weather_risk.html" style="color:inherit">Weather Risk Management Agent</a>
     <div class="status">
       <div class="dot" id="status-dot"></div>
       <span id="status-text">Disconnected</span>
@@ -94,6 +94,32 @@
         Upload one UTF-8 TXT or MD file, or a text-based PDF (max 2 MiB, 200,000 characters; PDF max 50 pages).
       </div>
 
+      <!-- Options of the Weather Risk Management KI-Agent (shown only while it is selected) -->
+      <div id="wr-options" class="wr-options" hidden>
+        <label>Datenquelle
+          <select id="wr-source">
+            <option value="simulated">Simulierte Testdaten (SIMULATED DATA)</option>
+            <option value="real">Echte Daten (Open-Meteo, modelliert)</option>
+            <option value="">Server-Standard</option>
+          </select>
+        </label>
+        <label id="wr-scenario-field">Szenario
+          <select id="wr-scenario">
+            <option value="calm">calm – ruhig (LOW)</option>
+            <option value="heat_moderate">heat_moderate – Hitze (MODERATE)</option>
+            <option value="heat_high">heat_high – starke Hitze (HIGH)</option>
+            <option value="winter_storm">winter_storm – Frost und Sturm</option>
+            <option value="storm_severe" selected>storm_severe – sehr starke Böen (SEVERE)</option>
+          </select>
+        </label>
+        <details>
+          <summary>Erweitert</summary>
+          <label>Demo-Token (nur falls der Server eines verlangt)
+            <input id="wr-token" type="password" autocomplete="off" />
+          </label>
+        </details>
+      </div>
+
       <div id="input-area">
         <input type="file" id="file-input" accept=".txt,.md,.pdf" hidden />
         <button id="upload-btn" class="icon-btn" onclick="document.getElementById('file-input').click()" title="Attach files">
@@ -119,6 +145,7 @@
     </div>
   </div>
 
+  <script src="/static/js/weather_risk_chat.js"></script>
   <script src="/static/js/chat.js"></script>
 </body>
 </html>

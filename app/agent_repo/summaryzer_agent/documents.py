@@ -77,4 +77,4 @@ def extract_document(raw_files: object) -> list[dict]:
         raise ValueError("The document text exceeds 200,000 characters.")
     if not text.strip():
         raise ValueError("No readable text found. Scanned PDFs require OCR and are not supported.")
-    return [{"name": "document", "mime": "text/plain", "data": text.encode("utf-8")}]
+    return [{"name": name, "mime": "text/plain", "data": text.encode("utf-8")}]

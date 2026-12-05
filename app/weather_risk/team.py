@@ -18,6 +18,7 @@ from pydantic import BaseModel, ValidationError
 
 from app import config
 from app.weather_risk import gates, workflow
+from app.weather_risk.chat_events import EventStream
 from app.weather_risk.agents import AGENTS, DEFAULT_QUESTION, build_payload, run_agent
 from app.weather_risk.common import AGENT_LABELS, max_level
 from app.weather_risk.events import detect_events, unevaluated_events
@@ -63,6 +64,24 @@ def classify(exc: Exception, role: str) -> str:
     return {"agent": "LLM_UNAVAILABLE", "ml": "ML_MODEL_FAILURE"}.get(role, "PROVIDER_UNAVAILABLE")
 
 
+def input_problem(place: str, question: str = "") -> str | None:
+    """The input validation rule (step "input_validation"); None means the input is valid.
+
+    The API runs the same check before it starts a run from the chat, so an invalid place
+    gets a clear message and no workflow is created.
+    """
+    place, question = place.strip(), question.strip()
+    if (
+        not 2 <= len(place) <= 100
+        or any(ord(char) < 32 for char in place + question)
+        or not any(char.isalnum() for char in place)
+    ):
+        return "Ungültiger Ort."
+    if len(question) > 300:
+        return "Frage ist zu lang."
+    return None
+
+
 def create_state(request: RequestInfo, settings: Settings | None = None) -> WeatherRiskWorkflowState:
     settings = settings or load_settings()
     return WeatherRiskWorkflowState(request=request, automation_level=settings.automation_level)
@@ -71,10 +90,13 @@ def create_state(request: RequestInfo, settings: Settings | None = None) -> Weat
 class Engine:
     def __init__(
         self, state: WeatherRiskWorkflowState, provider: WeatherProvider, settings: Settings,
-        model, runner: Runner, rules: RoutingRules,
+        model, runner: Runner, rules: RoutingRules, events: EventStream | None = None,
     ):
         self.state, self.provider, self.settings = state, provider, settings
         self.model, self.runner, self.rules = model, runner, rules
+        # Optional observer for the chat view. It only reads the state; it never steers.
+        self.events = events
+        self.last_errors: dict[str, str] = {}
         self.raw_current: dict | None = None
         self.raw_forecast: dict | None = None
         self.forecast_problem = ""
@@ -83,10 +105,16 @@ class Engine:
 
     # ----- building blocks -------------------------------------------------------------
 
+    def publish(self) -> None:
+        """Tell the chat view that node states may have changed (no-op without an observer)."""
+        if self.events is not None:
+            self.events.publish_steps(self.state, self.last_errors)
+
     @contextmanager
     def node(self, name: str):
         record = self.state.node(name)
         record.status, record.started_at = "RUNNING", now_iso()
+        self.publish()
         began = time.perf_counter()
         try:
             yield record
@@ -105,11 +133,13 @@ class Engine:
                 "workflow.node", workflow_id=self.state.workflow_id, node=name,
                 status=record.status, duration_ms=record.duration_ms, attempts=record.attempts,
             )
+            self.publish()
 
     def skip(self, name: str, detail: str) -> None:
         record = self.state.node(name)
         if record.status == "PENDING":
             record.status, record.detail = "SKIPPED", detail
+            self.publish()
 
     def stop(self, status: str, kind: str, node: str, message: str) -> WorkflowStop:
         self.state.workflow_status = status  # type: ignore[assignment]
@@ -126,6 +156,7 @@ class Engine:
         failure = StepFailed("INTERNAL_ERROR", node, "unbekannt")
         for number in range(1, limit + 1):
             record.attempts = number
+            self.publish()
             if role == "agent":
                 self.state.llm_calls += 1
             try:
@@ -134,6 +165,7 @@ class Engine:
                 kind = classify(exc, role)
                 message = str(exc) if isinstance(exc, OutputRejected) else type(exc).__name__
                 failure = StepFailed(kind, node, message)
+                self.last_errors[node] = kind
                 decision = "RETRY" if number < limit else "FAIL"
                 self.state.record("RETRY", node, f"Versuch {number}/{limit}: {kind} ({message}) -> {decision}")
                 if gate and kind == "INVALID_AGENT_OUTPUT":
@@ -150,10 +182,9 @@ class Engine:
         state = self.state
         with self.node("input_validation"):
             place, question = state.request.place.strip(), state.request.question.strip()
-            if not 2 <= len(place) <= 100 or any(ord(char) < 32 for char in place + question):
-                raise self.stop("FAILED", "INVALID_INPUT", "input_validation", "Ungültiger Ort.")
-            if len(question) > 300:
-                raise self.stop("FAILED", "INVALID_INPUT", "input_validation", "Frage ist zu lang.")
+            problem = input_problem(place, question)
+            if problem:
+                raise self.stop("FAILED", "INVALID_INPUT", "input_validation", problem)
             state.request.place, state.request.question = place, question
             state.record("NODE", "input_validation", f"Ort='{place}'; Datenquelle={state.request.provider}")
 
@@ -313,15 +344,6 @@ class Engine:
             decision = decide_route(state.severe_weather_risk_level, state.detected_weather_risks, self.settings, self.rules)
             state.routing = decision
             state.human_approval_required = decision.human_approval_required
-            for agent in decision.skipped_agents:
-                self.skip(AGENT_NODES[agent], f"Routing: nicht benötigt bei Stufe {decision.level}")
-            planned = set(decision.agents)
-            if "weather_risk" not in planned:
-                self.skip("risk_quality_gate", "Routing: kein Risiko-Agent")
-            if not planned & {"insurance", "claims", "prevention"}:
-                self.skip("fan_in", "Routing: keine parallelen Impact-Analysen")
-            if not planned & {"governance", "devils_advocate"}:
-                self.skip("governance_gate", "Routing: keine Governance-Prüfung")
             state.record(
                 "ROUTING", "risk_router",
                 f"Pfad={decision.path}; Agents={','.join(decision.agents)}; "
@@ -332,6 +354,17 @@ class Engine:
                 "workflow.routing", workflow_id=state.workflow_id, level=decision.level, path=decision.path,
                 agents=",".join(decision.agents), human_approval_required=decision.human_approval_required,
             )
+        if self.events is not None:
+            self.events.routing(state)
+        for agent in decision.skipped_agents:
+            self.skip(AGENT_NODES[agent], f"Routing: nicht benötigt bei Stufe {decision.level}")
+        planned = set(decision.agents)
+        if "weather_risk" not in planned:
+            self.skip("risk_quality_gate", "Routing: kein Risiko-Agent")
+        if not planned & {"insurance", "claims", "prevention"}:
+            self.skip("fan_in", "Routing: keine parallelen Impact-Analysen")
+        if not planned & {"governance", "devils_advocate"}:
+            self.skip("governance_gate", "Routing: keine Governance-Prüfung")
 
     # ----- agents ----------------------------------------------------------------------
 
@@ -381,6 +414,7 @@ class Engine:
         setattr(self.state, AGENT_FIELDS[name], output)
         if name == "orchestrator":
             self.state.final_summary_source = "AGENT"
+        self.publish()
         self.state.record(
             "AGENT_RESULT", name,
             f"{AGENT_LABELS[name]} v{AGENT_VERSION} ({config.DEFAULT_LLM_MODEL}): {self._describe(name, output)}",
@@ -520,6 +554,7 @@ class Engine:
                 record.status, record.detail = "FAILED", record.detail or "abgebrochen"
             elif record.status == "PENDING":
                 record.status, record.detail = "SKIPPED", f"Workflow beendet: {state.workflow_status}"
+        self.publish()
         state.finished_at = now_iso()
         state.duration_ms = int((time.perf_counter() - self._started) * 1000)
         state.record(
@@ -544,11 +579,15 @@ async def analyze_team(
     model=None,
     runner: Runner | None = None,
     rules: RoutingRules = DEFAULT_RULES,
+    events: EventStream | None = None,
 ) -> WeatherRiskWorkflowState:
-    """Run the whole workflow. Always returns a state; it never raises for expected failures."""
+    """Run the whole workflow. Always returns a state; it never raises for expected failures.
+
+    ``events`` optionally receives the live view of the run (chat); it cannot change the run.
+    """
     settings = settings or load_settings()
     provider = provider or create_provider(state.request.provider, state.request.scenario)
-    engine = Engine(state, provider, settings, model, runner or run_agent, rules)
+    engine = Engine(state, provider, settings, model, runner or run_agent, rules, events)
     try:
         async with asyncio.timeout(settings.workflow_timeout_seconds):
             await engine.run()
@@ -563,17 +602,30 @@ async def analyze_team(
     return state
 
 
-def apply_human_decision(state: WeatherRiskWorkflowState, action: str) -> WeatherRiskWorkflowState:
-    """Record a person's decision. Only a workflow waiting for approval can be decided."""
+def apply_human_decision(state: WeatherRiskWorkflowState, action: str, comment: str = "") -> WeatherRiskWorkflowState:
+    """Record a person's decision. Only a workflow waiting for approval can be decided.
+
+    The decision triggers no external action: APPROVE ends the workflow, REJECT discards the
+    proposals, REQUEST_REANALYSIS only marks the workflow; a new run is started separately.
+    """
     if state.workflow_status != "WAITING_FOR_HUMAN_APPROVAL":
         raise ValueError("Workflow is not waiting for approval")
     status = {"APPROVE": "APPROVED", "REJECT": "REJECTED", "REQUEST_REANALYSIS": "REANALYSIS_REQUESTED"}[action]
-    state.human_decisions.append(HumanDecision(action=action))  # type: ignore[arg-type]
+    comment = comment.strip()
+    state.human_decisions.append(HumanDecision(action=action, comment=comment))  # type: ignore[arg-type]
     state.workflow_status = status  # type: ignore[assignment]
     record = state.node("human_gate")
     record.status, record.ended_at, record.detail = "COMPLETED", now_iso(), f"Entscheidung: {action}"
     record.duration_ms = None  # waiting time of a person is not a processing duration
-    state.record("HUMAN", "human_decision", f"{action} (keine Identität erfasst); es wurde keine externe Aktion ausgeführt")
+    state.record(
+        "HUMAN", "human_decision",
+        f"{action}; Workflow={state.workflow_id}; Kommentar={comment or '-'} (keine Identität erfasst); "
+        "es wurde keine externe Aktion ausgeführt",
+    )
     state.version += 1
-    log_event("workflow.human_decision", workflow_id=state.workflow_id, action=action, status=status)
+    # The comment itself is not logged: logs carry no free text a person typed.
+    log_event(
+        "workflow.human_decision", workflow_id=state.workflow_id, action=action, status=status,
+        has_comment=bool(comment),
+    )
     return state

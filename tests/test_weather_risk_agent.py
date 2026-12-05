@@ -81,9 +81,9 @@ def test_severe_simulated_analysis_is_compact_labelled_and_stored(workflow_env):
     assert result["agent_results"]["claims_impacts"]["claims_volume"] == "UNKNOWN"
     assert "HAIL" in result["not_assessed_events"]
     assert any("SIMULATED DATA" in warning for warning in result["warnings"])
-    # a person decides in the dashboard; the chat result says so and links to the stored workflow
+    # a person decides on the Weather Risk chat page; the chat result says so and links to the stored workflow
     assert result["stored_for_dashboard"]
-    assert result["dashboard_link"] == f"/static/weather_risk.html?id={result['workflow_id']}"
+    assert result["dashboard_link"] == f"/?agent=weather_risk_agent&workflow_id={result['workflow_id']}"
     assert "No decision has been made" in result["approval_note"]
     assert SQLiteStore(database).get(result["workflow_id"])["workflow_status"] == "WAITING_FOR_HUMAN_APPROVAL"
     assert runner.payloads["orchestrator"]["user_question"] == "Wie ist das Risiko?"

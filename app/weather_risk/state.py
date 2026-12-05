@@ -128,6 +128,8 @@ class HumanDecision(BaseModel):
     time: str = Field(default_factory=now_iso)
     # Neither a token nor a login identifies a person in this demo; no person is recorded.
     note: str = "keine Identität erfasst"
+    # Optional free text of the decision (no identity; e-mail addresses are rejected by the API).
+    comment: str = ""
 
 
 class WeatherRiskWorkflowState(BaseModel):
@@ -184,6 +186,9 @@ class WeatherRiskWorkflowState(BaseModel):
     human_decisions: list[HumanDecision] = Field(default_factory=list)
     # Set once a requested reanalysis was started: it can be started only once.
     successor_workflow_id: str | None = None
+    # Set on a reanalysis: the workflow it replaces and how many reanalyses precede it.
+    previous_workflow_id: str | None = None
+    reanalysis_round: int = 0
 
     gates: list[GateResult] = Field(default_factory=list)
     nodes: list[NodeRecord] = Field(

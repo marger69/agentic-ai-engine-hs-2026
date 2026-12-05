@@ -321,7 +321,7 @@ they require working Gemini billing and Internet access.
 
 ### Weather Risk Intelligence Team (demonstrator)
 
-Status legend used in this section and in `FHNW_SYSTEM_EXPLANATION.md`:
+Status legend used in this section and in `EXPLANATION_WEATHER_RISK_SYSTEM.md`:
 **IMPLEMENTED** (code and tests exist), **PROTOTYPE / SIMULATED** (works, but
 with simulated data or illustrative rules), **PLANNED** (not implemented).
 
@@ -346,7 +346,7 @@ exist.
 The Summarizer, the weather MCP server and the original
 `POST /api/v1/weather-risk` demo are unchanged. A didactic explanation for a
 class discussion (architecture and workflow diagrams, failure scenarios,
-critical reflection) is in [FHNW_SYSTEM_EXPLANATION.md](FHNW_SYSTEM_EXPLANATION.md).
+critical reflection) is in [EXPLANATION_WEATHER_RISK_SYSTEM.md](EXPLANATION_WEATHER_RISK_SYSTEM.md).
 
 #### Architecture — IMPLEMENTED
 
@@ -355,7 +355,8 @@ reasoning.** Everything about order, routing, parallelism, retries, timeouts,
 quality gates, validation and the human gate is ordinary Python.
 
 ```
-Browser dashboard (app/ui/weather_risk.html)
+Chat at / : agent "Weather Risk Management KI-Agent" in the sidebar (chat.html, js/chat.js + js/weather_risk_chat.js)
+  <- Server-Sent Events: validated step events (app/weather_risk/chat_events.py)
   -> FastAPI router (app/api/v1/weather_risk_router.py): optional token check, persistence
     -> workflow engine (app/weather_risk/team.py): nodes, stages, gates, retry, timeout
          |- WeatherProvider (provider.py): MCP/Open-Meteo or simulated.py
@@ -368,6 +369,7 @@ Browser dashboard (app/ui/weather_risk.html)
 | Module (`app/weather_risk/`) | Responsibility |
 |---|---|
 | `team.py` | The programmatic workflow (`analyze_team`), human decisions |
+| `chat_events.py` | Chat view: Pydantic events derived from the workflow state (observer only, no workflow logic) |
 | `routing.py` | Central, replaceable routing rules (`DEFAULT_RULES`), topic bundling, approval rule |
 | `gates.py` | Quality gates (`PASS/FAIL/RETRY/HUMAN_REVIEW`), data quality, semantic output checks |
 | `events.py` | Rule-based event detection and thresholds |
@@ -523,6 +525,7 @@ commit secrets.
 | `WEATHER_RISK_APPROVAL_MIN_LEVEL` | `HIGH` | Lowest level that needs approval (`SEVERE` always does) |
 | `WEATHER_RISK_RECOMMENDATIONS_AFFECT_CUSTOMERS` | `true` | Conservative assumption used by the approval rule |
 | `WEATHER_RISK_ML_MODEL_PATH` | – | Optional joblib model |
+| `WEATHER_RISK_MAX_REANALYSES` | `2` (0–5) | How many reanalyses a person may request for the same request (chain length) |
 | `WEATHER_RISK_STORE` | `sqlite` locally, `gcs` on Cloud Run | Persistence backend |
 | `WEATHER_RISK_SQLITE_PATH` | `weather_risk.sqlite3` | Local database file |
 | `GOOGLE_CLOUD_STORAGE_BUCKET`, `DEFAULT_LLM_MODEL`, `GOOGLE_*` | existing | Cloud Storage bucket, model, Gemini access |
@@ -545,40 +548,152 @@ updates. Cloud Run was not deployed or tested live.
 & .\.venv\Scripts\python.exe -m uvicorn agentic_ai_main:app --port 8000
 ```
 
-Open `http://localhost:8000/static/weather_risk.html` (or the **Weather Risk
-Management Agent** link), choose *Simulierte Testdaten* and a scenario for a deterministic
-demo, or real data. Leave the token field empty unless you configured
-`WEATHER_RISK_DEMO_TOKEN`. The analysis is one request and takes
-up to about a minute for `HIGH`/`SEVERE` (8 LLM calls); the dashboard shows node
-statuses after completion, not live progress. Keep the workflow ID to reload a
-result. The MCP server can run in Docker as described in the previous section.
+Open `http://localhost:8000/`, choose **Weather Risk Management Agent** in the agent
+list next to the chat and type a place, e.g. `Bern`. Above the input field choose
+*Simulierte Testdaten* and a scenario for a deterministic demo, or real data. Leave
+the token field (under *Erweitert*) empty unless you configured
+`WEATHER_RISK_DEMO_TOKEN`. A `HIGH`/`SEVERE` run takes up to about a minute (8 LLM
+calls); every step appears live in the chat. The MCP server can run in Docker as
+described in the previous section.
 
-#### Chat agent: Weather Risk Management Agent
+#### Access via the agent next to the chat — IMPLEMENTED
 
-The same workflow is available in the chat: select **Weather Risk Management
-Agent** in the sidebar and ask, for example, *"Analysiere das Wetterrisiko in
-Bern"* (add *"mit simulierten Daten, Szenario Sturm"* for a deterministic
-demo). The chat agent (`app/agent_repo/weather_risk_agent/`) is a thin
-dialogue layer with **one tool**, `analyze_weather_risk`, which runs the
-code-controlled workflow, stores it (like the dashboard) and returns a compact
-result that the agent explains. It cannot decide anything: a required
-approval stays with a person, who follows the `dashboard_link` in the answer
-(`/static/weather_risk.html?id=<workflow id>`) to approve, reject or request a
-reanalysis. It uses real data by default and simulated data only if you ask for
-it; simulated results are labelled `SIMULATED DATA`. One request runs the whole
-workflow (up to about a minute, several model calls). If the result cannot be
-stored it is still shown, but it cannot be approved. Chat conversations are
-not part of the workflow audit trail.
+The **Weather Risk Management KI-Agent** is registered in `AGENT_REGISTRY` exactly like
+the Welcome Agent and appears in the same agent list next to the chat at `/`
+(description: *"Analysiert Wetterrisiken für einen Ort und zeigt mögliche
+versicherungsrelevante Auswirkungen mit menschlicher Freigabe."*). Selecting it uses
+the same WebSocket action `select_agent`; the chat then greets with *"Bitte gib einen
+Ort ein (z. B. Bern)."*. The registry entry has `chat_mode: "workflow"` and a fixed
+`greeting`: the chat sends what the user types (a place) to the programmatic workflow
+instead of to an LLM, so **no free LLM chat steers the workflow**. The app is only
+reachable through this agent:
+
+| URL | Behaviour |
+|---|---|
+| `/` | Chat with the agent list (Welcome, Summarizer, Weather Risk Management KI-Agent) |
+| `/?agent=weather_risk_agent` | Opens the chat with the agent selected; `&workflow_id=<id>` shows a stored workflow |
+| `/agents/weather-risk`, `/weather-risk`, `/static/weather_risk.html` | Old entry points: `307` redirect to `/?agent=weather_risk_agent` (with `?id=`/`?workflow_id=` → `&workflow_id=`) |
+| `/agents` | Old agent overview: `307` redirect to `/` |
+
+The separate pages `agents.html` and `weather_risk_chat.html` were removed.
+
+#### Flow in the chat — IMPLEMENTED
+
+**The chat is a representation, not a control.** The workflow code alone decides
+order, routing, skipped steps, gates and the approval; the chat only shows validated
+events derived from the workflow state.
+
+1. The user types a place, e.g. `Bern`. The API checks it with the same rule as the
+   step *Eingabe prüfen* (`team.input_problem`) **before** a run is created. An invalid
+   place (e.g. `!!`, one character, control characters) gets a clear message in the
+   chat (*"Ungültiger Ort. Bitte einen Schweizer Ort oder eine Postleitzahl eingeben
+   … Es wurde kein Workflow gestartet."*) and no workflow is started.
+2. All steps appear top to bottom, one card each, in the order the engine runs them.
+   The status changes live and is always shown as icon **and** text: `WARTEND`,
+   `LÄUFT`, `ERLEDIGT`, `ÜBERSPRUNGEN`, `FEHLER`, `FREIGABE NÖTIG`. Each card has the
+   name, a one- or two-line result (e.g. *"Risiko: SEVERE · Ereignisse: STORM ·
+   Confidence: LOW"*, *"Relevanz: HIGH · Schadenvolumen: UNKNOWN"*, *"Verdict: MONITOR
+   SITUATION"*), duration, retries if any, and collapsible *Details*: evidence,
+   unknowns, confidence, a short reasoning summary (no chain-of-thought) and the data
+   source.
+3. AI agents are named uniformly *"<Name> KI-Agent"* (e.g. *Weather Data Analyst
+   KI-Agent*); steps the program code executes end in *"(Code)"* (e.g. *Wetterdaten
+   laden (Code)*, *Routing-Entscheidung (Code)*), so code and AI stay distinguishable.
+4. Steps shown (engine order): Eingabe prüfen, Wetterdaten laden, Datenqualität
+   prüfen, ML-Risikomodell (optional), Regelbasierte Risikobewertung,
+   Routing-Entscheidung (all Code) → **parallel** Weather Data Analyst KI-Agent +
+   Severe Weather Risk KI-Agent → Risiko-Qualitätsprüfung (Code) → **parallel**
+   Insurance Impact, Claims Impact, Prevention & Customer Support KI-Agent →
+   Ergebnisse zusammenführen (Code) → Risk & Governance KI-Agent → Devil's Advocate
+   KI-Agent → Governance-Gate (Code) → Weather Orchestrator KI-Agent
+   (Zusammenfassung) → Abschluss-Qualitätsprüfung (Code) → Human-Freigabe → Ergebnis.
+   *Deviation from the sketch in the change request:* the routing decision runs
+   **before** the two analysis agents, because it decides which agents run; the two
+   analysis agents run in parallel. The chat shows the real order and does not
+   reorder it.
+5. The routing decision is shown under its card, e.g. *"Routing-Entscheidung (Code):
+   Risiko HIGH → Vollprüfung. Ausgeführt: …. Übersprungen: …. Human-Freigabe:
+   erforderlich."*. Skipped AI agents show *"Übersprungen – Risiko LOW
+   (Routing-Regel)"*.
+6. `FEHLER` cards show the error category, retries and the fallback, never a stack
+   trace, exception text or secret.
+7. Simulated runs start with the banner *SIMULATED DATA – keine realen Wetterdaten*.
+
+#### Human approval in the chat — IMPLEMENTED
+
+If the existing approval gate requires it (`WAITING_FOR_HUMAN_APPROVAL`), an approval
+card appears at the end: summary (Weather Orchestrator KI-Agent), risk, recommended
+measures (not executed), Devil's Advocate verdict, confidence / data quality, further
+details (insurance and claims relevance, governance findings, unknowns), the note
+*"Die KI unterstützt die Entscheidung. Es wird keine Kundenkommunikation automatisch
+versendet."*, the buttons **Freigeben**, **Ablehnen**, **Neu analysieren** and an
+optional comment (no personal data; e-mail addresses are rejected).
+
+- **Freigeben** → status `APPROVED`, shown as *ABGESCHLOSSEN*, result card in the chat.
+- **Ablehnen** → `REJECTED`, controlled end without measures.
+- **Neu analysieren** → a new run streams into the chat and references the previous
+  workflow ID; limited by `WEATHER_RISK_MAX_REANALYSES` (default 2).
+- After a decision the buttons are disabled; decision, time, comment and workflow ID
+  are written to the audit trail (no identity; the comment is not logged).
+- Without required approval (e.g. LOW) the chat shows *"Keine menschliche Freigabe
+  erforderlich (Routing-Regel: …)"* and the result directly.
+
+**Streaming: Server-Sent Events (SSE).** The browser starts a run with
+`POST /api/v1/weather-risk/team/stream` and reads the `text/event-stream` body.
+SSE was chosen because the data flows one way (server → browser), it is plain HTTP
+(no extra protocol as with WebSocket, works with the token header and in tests),
+and, unlike polling, it needs no repeated writes or reads of the stored state. The
+run itself is the unchanged `service.run_and_persist`; an optional observer
+(`EventStream`) in the engine turns node changes into events. Each event is a
+Pydantic model (`WorkflowEvent`), e.g.:
+
+```json
+{"workflow_id": "…", "event": "STEP_STATUS_CHANGED", "sequence": 17,
+ "step_id": "weather_risk_agent", "step_name": "Severe Weather Risk KI-Agent",
+ "step_type": "AI AGENT", "status": "COMPLETED", "started_at": "…", "finished_at": "…",
+ "duration_ms": 9679, "retries": 0, "parallel_group": "analysis",
+ "summary": "Risiko: SEVERE · Ereignisse: STORM · Confidence: LOW",
+ "result": {"evidence": ["…"], "unknowns": ["…"], "reasoning_summary": "…",
+            "confidence": "LOW", "data_source": "…", "data_status": "INFERENCE",
+            "simulated": true},
+ "error": null}
+```
+
+Event types: `WORKFLOW_STARTED` (step plan), `STEP_STATUS_CHANGED`,
+`ROUTING_DECISION`, `WORKFLOW_FINISHED` (approval card / final result content),
+`STREAM_ERROR` (generic message). Agent content comes only from validated state
+fields; an invalid agent output never reaches an event. If the browser disconnects,
+the run continues and is stored; reload it with `/?agent=weather_risk_agent&workflow_id=<id>`.
+
+#### LLM dialogue agent behind the registry entry
+
+The registry entry still holds the ADK `LlmAgent` `weather_risk_agent`
+(`app/agent_repo/weather_risk_agent/`, one tool `analyze_weather_risk` that runs the
+same workflow). Because the entry has `chat_mode: "workflow"`, the chat UI **does not
+send messages to this LLM agent**; it stays registered (same registration as the
+Welcome Agent) and reachable over the WebSocket API only. Its `dashboard_link` points
+to `/?agent=weather_risk_agent&workflow_id=<id>`.
 
 #### API (optional header `X-Weather-Risk-Token`, required only if a token is configured)
 
 - `POST /api/v1/weather-risk/team` with `{"place":"Bern","question":"…",
   "data_source":"simulated","scenario":"storm_severe"}` (`question`,
   `data_source` (`real`/`simulated`) and `scenario` optional);
+- `POST /api/v1/weather-risk/team/stream` with the same body: checks the place first
+  (invalid → `422` with a readable message, no workflow created), then runs the
+  workflow and streams its events as `text/event-stream` (chat);
 - `GET /api/v1/weather-risk/team/{workflow_id}` restores a stored result;
-- `POST …/{workflow_id}/approval` with `{"action":"APPROVE","expected_version":2}`
-  (`APPROVE`, `REJECT`, `REQUEST_REANALYSIS`); stale or repeated decisions return 409;
-- `POST …/{workflow_id}/reanalysis` starts the linked analysis once after a request.
+- `GET …/{workflow_id}/events` returns the chat events of a stored workflow, derived
+  from its state (reload, refresh after a decision);
+- `POST …/{workflow_id}/approval` with `{"action":"APPROVE","expected_version":2,"comment":"…"}`
+  (`APPROVE`, `REJECT`, `REQUEST_REANALYSIS`; `comment` optional, max. 500
+  characters, no e-mail addresses). Accepted **only** in status
+  `WAITING_FOR_HUMAN_APPROVAL` with the current version; otherwise 409. A reanalysis
+  request beyond `WEATHER_RISK_MAX_REANALYSES` returns 409. The decision, time,
+  comment and workflow ID are written to the audit trail (no identity; the comment
+  is not logged);
+- `POST …/{workflow_id}/reanalysis` starts the linked analysis once after a request;
+  `POST …/{workflow_id}/reanalysis/stream` does the same and streams it.
 
 #### Observability and audit trail
 
@@ -610,8 +725,25 @@ from the environment.
 #### Tests
 
 ```powershell
-& .\.venv\Scripts\python.exe -m pytest tests\test_weather_risk_team.py tests\test_weather_risk_components.py tests\test_weather_risk_agent.py tests\test_weather_risk.py tests\test_weather_mcp.py tests\test_summaryzer_agent.py --no-cov
+& .\.venv\Scripts\python.exe -m pytest tests\test_weather_risk_team.py tests\test_weather_risk_components.py tests\test_weather_risk_chat_view.py tests\test_weather_risk_agent.py tests\test_weather_risk.py tests\test_weather_mcp.py tests\test_summaryzer_agent.py --no-cov
 ```
+
+`test_weather_risk_chat_view.py` tests the agent in the chat through the real app
+(fake agents, simulated data), numbered after the change request: (1) the agent is
+registered like the Welcome Agent, listed by `/api/v1/agents`, selectable over the
+WebSocket and handled by the chat page; (2) old entry points redirect to the agent,
+the old pages are gone; (3) `Bern` starts the workflow and the steps appear in the
+engine order, with short results; (4) every AI agent is named "… KI-Agent", code
+steps end in "(Code)", German status texts; (5) LOW → impact agents `SKIPPED` with
+the routing reason, no approval; (6) HIGH and SEVERE → parallel agents and the
+approval card; (7) Freigeben → completed with decision, time and comment in the
+audit trail; (8) Ablehnen → controlled end; (9) Neu analysieren → new linked run,
+limit enforced; (10) invalid places → readable `422`, no workflow created. Further
+tests cover agent failures (category, retry, fallback, no internals), invalid agent
+output, simulated-data labels, decisions only in `WAITING_FOR_HUMAN_APPROVAL`, no
+e-mail addresses in comments, and the token. The browser rendering itself is not
+automatically tested (no Playwright in the project); it was checked manually with
+headless Edge.
 
 Control-flow tests use `SimulatedWeatherProvider` and a fake agent runner:
 no LLM and no weather API are called. `test_weather_risk_team.py` covers the
@@ -631,8 +763,18 @@ run is not part of the automated tests.
 - Real weather data are modelled; the gust rule is indicative and elevation-limited.
 - Agent output validation catches schema and consistency errors and some
   invented-number patterns; it cannot prove factual correctness.
-- No live per-node progress (a background task would be throttled on Cloud Run);
-  an interrupted workflow stays `RUNNING` and must be started again.
+- Live progress is streamed only while the request is open. The run continues if
+  the browser disconnects, but it runs inside the web process: if the process ends
+  (restart, Cloud Run scale-in), the workflow stays `RUNNING` and must be started
+  again. On Cloud Run the stream is subject to the request timeout (300 s).
+- A reconnecting browser gets no missed events; it reloads the stored result with
+  `/?agent=weather_risk_agent&workflow_id=<id>` after the run has finished. Chat
+  history is not kept across page reloads.
+- Data source and scenario are chosen above the chat input; the chat accepts only a
+  place (no free question to the workflow from the chat).
+- The chat shows the order the code runs: the router comes before the AI agents, and
+  ML, rule-based assessment, risk quality gate and governance gate are steps of their
+  own; *Quality Gate* runs after the orchestrator.
 - The audit trail is not tamper-proof; there is no authentication or identity
   (the optional shared token identifies nobody).
 - No historical data, insurance data, authentication provider, metrics or
@@ -643,7 +785,8 @@ run is not part of the automated tests.
 
 Validated regional rainfall/hail/thunderstorm rules and official warning feeds,
 historical data provider, aggregated claims data, a real identity provider with
-roles, live progress via an external job runner, metrics and evaluation sets.
+roles, a durable job runner (runs that survive a restart, resumable event streams),
+metrics and evaluation sets, and a Playwright end-to-end test of the chat view.
 
 
 ## 7. Working with Claude Code

@@ -4,6 +4,7 @@ import asyncio
 import logging
 
 from app.weather_risk import team
+from app.weather_risk.chat_events import EventStream
 from app.weather_risk.settings import Settings
 from app.weather_risk.state import RequestInfo, WeatherRiskWorkflowState
 from app.weather_risk.storage import Store
@@ -19,6 +20,7 @@ async def run_and_persist(
     previous_id: str | None = None,
     state: WeatherRiskWorkflowState | None = None,
     best_effort: bool = False,
+    events: EventStream | None = None,
 ) -> tuple[WeatherRiskWorkflowState, bool]:
     """Save before and after the run, so a stored workflow can always be reloaded.
 
@@ -39,7 +41,7 @@ async def run_and_persist(
                 raise
             logger.warning("Workflow could not be stored; continuing without persistence", exc_info=True)
             persisted = False
-    state = await team.analyze_team(state, settings=settings)
+    state = await team.analyze_team(state, settings=settings, events=events)
     state.version = 2
     if persisted and store is not None:
         try:

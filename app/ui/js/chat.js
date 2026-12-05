@@ -38,6 +38,9 @@ let ws = null;
 let currentAgentBubble = null;
 let selectedAgentId = null;
 let agents = [];
+let requestedAgentId = null;  // /?agent=<id>: selected once the socket is ready
+let requestedWorkflowId = null;  // /?agent=weather_risk_agent&workflow_id=<id>: shows a stored workflow
+let workflowRunning = false;  // a workflow-mode agent is streaming a run
 let pendingFiles = [];  // { name, size, base64, mime }
 let fileReadInProgress = false;
 let fileReadGeneration = 0;
@@ -64,6 +67,13 @@ async function loadAgents() {
     const defaultId = data.default || (agents.length ? agents[0].id : null);
     renderAgentList();
     if (defaultId) highlightAgent(defaultId);
+    // /?agent=<id> (e.g. a redirect from an old Weather Risk link) selects that agent once the socket is ready.
+    var params = new URLSearchParams(location.search);
+    var wanted = params.get("agent");
+    if (wanted && agents.some(function (a) { return a.id === wanted; })) {
+      requestedAgentId = wanted;
+      requestedWorkflowId = params.get("workflow_id");
+    }
   } catch (e) {
     console.error("Failed to load agents:", e);
   }
@@ -85,6 +95,34 @@ function renderAgentList() {
   }
 }
 
+/** Display name: the registry's "name", else "<label> Agent". */
+function agentName(agent) {
+  return agent.name || agent.label + " Agent";
+}
+
+/** Workflow-mode agents (Weather Risk) send the input to the programmatic workflow, not to an LLM. */
+function isWorkflowAgent(agentId) {
+  var meta = agents.find(function (a) { return a.id === agentId; });
+  return !!(meta && meta.chat_mode === "workflow");
+}
+
+function showWorkflowGreeting(agentId) {
+  var meta = agents.find(function (a) { return a.id === agentId; });
+  appendMessage("agent", agentName(meta), meta.greeting || "Bitte gib einen Ort ein.", agentId);
+  if (requestedWorkflowId) {
+    var id = requestedWorkflowId;
+    requestedWorkflowId = null;
+    WeatherRiskChat.load(id);
+  }
+  setInputEnabled(true);
+}
+
+function setInputEnabled(enabled) {
+  sendBtn.disabled = !enabled;
+  userInput.disabled = !enabled;
+  if (enabled) userInput.focus();
+}
+
 function highlightAgent(agentId) {
   if (selectedAgentId !== agentId) {
     fileReadGeneration++;
@@ -97,6 +135,10 @@ function highlightAgent(agentId) {
   // Show file upload only for the summarizer agent
   uploadBtn.style.display = (agentId === "summaryzer_agent") ? "" : "none";
   uploadHelp.style.display = (agentId === "summaryzer_agent") ? "" : "none";
+  // Data source / scenario only for the workflow agent
+  var workflow = isWorkflowAgent(agentId);
+  document.getElementById("wr-options").hidden = !workflow;
+  userInput.placeholder = workflow ? "Ort eingeben, z. B. Bern" : "Type or paste your message...";
 
   // Show / hide Artifacts tab based on agent capabilities
   var agentMeta = agents.find(function (a) { return a.id === agentId; });
@@ -123,7 +165,7 @@ function highlightAgent(agentId) {
   // Update current-agent badges in Artifacts / Memory / RAG panels
   var badgeHtml = agentMeta
     ? '<span class="badge-icon">' + agentMeta.icon + '</span>' +
-      '<span class="badge-label">' + escapeHtml(agentMeta.label) + ' Agent</span>'
+      '<span class="badge-label">' + escapeHtml(agentName(agentMeta)) + '</span>'
     : '';
   document.getElementById('artifact-agent-badge').innerHTML = badgeHtml;
   document.getElementById('memory-agent-badge').innerHTML   = badgeHtml;
@@ -317,7 +359,7 @@ async function deleteRagFile(fileName) {
 
 function selectAgent(agentId) {
   if (agentId === selectedAgentId) return;
-  if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  if (!ws || ws.readyState !== WebSocket.OPEN || workflowRunning) return;
 
   pendingAgentSwitch = true;
   ws.send(JSON.stringify({ action: "select_agent", agent_id: agentId }));
@@ -384,6 +426,13 @@ function handleServerMessage(data) {
     // On first connect, silently prompt the greeting agent for a hello
     if (isFirstConnect) {
       isFirstConnect = false;
+      if (requestedAgentId && requestedAgentId !== data.agent_id) {
+        var target = requestedAgentId;
+        requestedAgentId = null;
+        selectAgent(target);
+        return;
+      }
+      if (isWorkflowAgent(data.agent_id)) { showWorkflowGreeting(data.agent_id); return; }
       typingEl.classList.add("visible");
       sendBtn.disabled = true;
       userInput.disabled = true;
@@ -395,8 +444,11 @@ function handleServerMessage(data) {
     if (pendingAgentSwitch) {
       pendingAgentSwitch = false;
       var agentMeta = agents.find(function (a) { return a.id === data.agent_id; });
-      var name = agentMeta ? agentMeta.label : data.agent_id;
-      appendMessage("system", "System", "\uD83E\uDD16 Switched to " + name + " Agent");
+      var name = agentMeta ? agentName(agentMeta) : data.agent_id;
+      appendMessage("system", "System", "\uD83E\uDD16 Switched to " + name);
+
+      // Workflow agent: fixed greeting, no LLM call
+      if (isWorkflowAgent(data.agent_id)) { showWorkflowGreeting(data.agent_id); return; }
 
       typingEl.classList.add("visible");
       sendBtn.disabled = true;
@@ -453,6 +505,7 @@ function handleServerMessage(data) {
 function sendMessage() {
   if (fileReadInProgress) return;
   var text = userInput.value.trim();
+  if (isWorkflowAgent(selectedAgentId)) { sendPlace(text); return; }
   var hasFiles = pendingFiles.length > 0;
   if ((!text && !hasFiles) || !ws || ws.readyState !== WebSocket.OPEN) return;
 
@@ -480,6 +533,26 @@ function sendMessage() {
   typingEl.classList.add("visible");
   chatContainer.scrollTop = chatContainer.scrollHeight;
 }
+
+/**
+ * Weather Risk Management KI-Agent: the typed place starts the existing programmatic
+ * workflow. The chat only shows its validated step events (see weather_risk_chat.js).
+ */
+function sendPlace(place) {
+  if (!place || workflowRunning) return;
+  appendMessage("user", "You", place);
+  userInput.value = "";
+  WeatherRiskChat.busy(WeatherRiskChat.start(place));
+}
+
+WeatherRiskChat.busy = function (promise) {
+  workflowRunning = true;
+  setInputEnabled(false);
+  return Promise.resolve(promise).finally(function () {
+    workflowRunning = false;
+    setInputEnabled(true);
+  });
+};
 
 // ── DOM helpers ─────────────────────────────────────────────
 
@@ -538,7 +611,7 @@ function escapeHtml(str) {
 function friendlyAgentName(author) {
   if (!author) return "Agent";
   var meta = agents.find(function (a) { return a.id === author; });
-  return meta ? meta.label + " Agent" : author.replace(/_/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); });
+  return meta ? agentName(meta) : author.replace(/_/g, " ").replace(/\b\w/g, function (c) { return c.toUpperCase(); });
 }
 
 // ── Keyboard shortcut ───────────────────────────────────────
@@ -639,6 +712,7 @@ modalConfirm.addEventListener("click", function () {
   ws.send(JSON.stringify({ action: "new_session" }));
   chatContainer.innerHTML = "";
   appendMessage("system", "System", "\uD83D\uDD04 Starting a new session\u2026");
+  if (isWorkflowAgent(selectedAgentId)) showWorkflowGreeting(selectedAgentId);
 });
 
 confirmModal.addEventListener("click", function (e) {
@@ -680,5 +754,5 @@ confirmModal.addEventListener("click", function (e) {
 
 // ── Boot ────────────────────────────────────────────────────
 
-loadAgents();
-connect();
+// Connect only once the agent list is known, so ?agent=<id> and workflow agents are recognised.
+loadAgents().finally(connect);

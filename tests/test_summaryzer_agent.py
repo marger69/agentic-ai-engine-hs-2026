@@ -37,6 +37,7 @@ def test_extracts_utf8_text_and_pdf(extract_document):
         result = extract_document([attachment(name, data)])
         assert text in result[0]["data"].decode("utf-8")
         assert result[0]["mime"] == "text/plain"
+        assert result[0]["name"] == name
 
 
 @pytest.mark.parametrize(
@@ -219,3 +220,44 @@ def test_agent_chat_upload_and_private_session(client, monkeypatch):
         ws.receive_json()
         ws.send_json({"action": "select_agent", "agent_id": "summaryzer_agent"})
         assert ws.receive_json()["session_id"] != first_session
+
+
+def test_uploaded_document_reaches_model_request(client, monkeypatch):
+    """Upload via WebSocket → extraction → Content → the request sent to the LLM."""
+    from google.adk.models import Gemini
+    from google.adk.models.llm_response import LlmResponse
+    from google.genai import types
+
+    model_texts = []
+
+    async def fake_generate(self, llm_request, stream=False):
+        model_texts.append([
+            part.text
+            for content in llm_request.contents
+            for part in content.parts or []
+            if part.text
+        ])
+        yield LlmResponse(
+            content=types.Content(role="model", parts=[types.Part(text="Summary of the notes.")])
+        )
+
+    monkeypatch.setattr(Gemini, "generate_content_async", fake_generate)
+
+    with client.websocket_connect("/api/v1/ws/chat") as ws:
+        ws.receive_json()
+        ws.send_json({"action": "select_agent", "agent_id": "summaryzer_agent"})
+        ws.receive_json()
+        ws.send_json({
+            "action": "message",
+            "message": "Summarize in one sentence.",
+            "files": [attachment("meeting-notes.md", b"Budget approved for Q3.")],
+        })
+        reply = ws.receive_json()
+        assert reply["type"] == "final"
+        assert reply["content"] == "Summary of the notes."
+        assert ws.receive_json()["type"] == "done"
+
+    assert len(model_texts) == 1
+    texts = model_texts[0]
+    assert "[File: meeting-notes.md]\nBudget approved for Q3." in texts
+    assert "Summarize in one sentence." in texts

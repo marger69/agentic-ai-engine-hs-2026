@@ -40,7 +40,7 @@ Wichtig: **Wetterrisiko und Versicherungsrisiko sind getrennt.** Ein starkes Ere
 
 ```mermaid
 flowchart TB
-    User([Benutzer]) --> FE[Frontend<br/>Dashboard weather_risk.html]
+    User([Benutzer]) --> FE[Chat /<br/>Weather Risk Management KI-Agent]
     FE -->|optional: Demo-Token| BE[Backend / API<br/>FastAPI Router]
     BE --> WF[Workflow Engine<br/>team.py: Code steuert den Ablauf]
     WF --> WP[[Weather Provider<br/>Open-Meteo via MCP oder simuliert]]
@@ -52,19 +52,19 @@ flowchart TB
     WF --> ST[(Speicher<br/>SQLite oder Cloud Storage)]
     WF --> HA{Menschliche Freigabe<br/>APPROVE / REJECT / REANALYSE}
     HA --> BE
-    BE --> FE
+    BE -->|Server-Sent Events| FE
 ```
 
 **Schritt für Schritt**
 
-1. Der *Benutzer* gibt im *Frontend* Ort, Frage und Datenquelle ein (echt oder simuliert), entweder im Dashboard oder im Chat beim **Weather Risk Management Agent**. Dieser Chat-Agent ist nur eine Dialogschicht: Sein einziges Tool startet denselben Workflow; Freigaben bleiben im Dashboard beim Menschen.
+1. Der *Benutzer* wählt im Chat unter `/` in der Agent-Liste den **Weather Risk Management Agent** (gleich eingebunden wie der Welcome Agent) und gibt einen Ort ein, z. B. «Bern». Datenquelle und Szenario (echt oder simuliert) wählt er über dem Eingabefeld. Der Chat zeigt jeden Workflow-Schritt live (Kapitel 25). Frühere Einstiege (`/agents/weather-risk`, `/weather-risk`, altes Dashboard) leiten auf den Agent um.
 2. Das *Backend* prüft ein optionales Demo-Token (ohne konfiguriertes Token ist die API offen), legt den Workflow im *Speicher* an und startet die *Workflow Engine*.
 3. Die Engine holt Daten vom *Weather Provider*. Der Provider ist austauschbar (Interface `WeatherProvider`).
 4. Ein optionales *ML-Modell* kann eine strukturierte Vorhersage liefern. Ohne Modell wird der Schritt übersprungen.
 5. *Regeln und Routing* (Code) bestimmen Ereignisse, Stufen, Agents und Themen.
 6. Die *Agents* rufen das *LLM* mit minimalen Eingaben auf und liefern strukturierte, validierte Ergebnisse.
 7. *Observability* protokolliert Schritte, Entscheidungen und Fehler; der Zustand wird gespeichert.
-8. Bei hohem Risiko wartet der Workflow auf die *menschliche Freigabe*; der Mensch entscheidet im Dashboard.
+8. Bei hohem Risiko wartet der Workflow auf die *menschliche Freigabe*; der Mensch entscheidet im Chat auf der Freigabekarte.
 
 Status: alle Komponenten **IMPLEMENTED**. Cloud Run mit Cloud Storage wurde nicht live getestet.
 
@@ -343,6 +343,7 @@ Ablauf (**IMPLEMENTED**): AI-Analyse → Vorschlag → `WAITING_FOR_HUMAN_APPROV
 - Automatisierungsstufe 2 ist Standard: *KI schlägt vor, Mensch entscheidet.*
 - Die Freigabe ist dauerhaft gespeichert (lokal SQLite, Cloud Run Cloud Storage), versioniert und final (zweite Entscheidung → HTTP 409).
 - Eine Entscheidung löst **keine** Kundenkommunikation und keine externe Aktion aus.
+- Die Entscheidung fällt im Chat auf einer Freigabekarte, optional mit Kommentar; die Zahl der Neuanalysen ist begrenzt (`WEATHER_RISK_MAX_REANALYSES`, Standard 2) (**IMPLEMENTED**, siehe Kapitel 25).
 - **Einschränkung:** Es gibt keine Anmeldung und es wird keine Person erfasst. Standardmässig ist die API offen; ein optionales gemeinsames Demo-Token schützt sie, identifiziert aber niemanden (**PROTOTYPE**).
 
 ---
@@ -374,7 +375,7 @@ Weitere implementierte Schutzmassnahmen: optionales Token mit konstantem Zeitver
 - **Risk Level, Data Quality, Confidence:** im State und im Abschlusseintrag.
 - **LLM Calls:** Zähler `llm_calls`.
 - **Modellversion:** Modellname, Agent- und Workflow-Version im Startereignis.
-- **Workflow Status:** Statusfeld und Dashboard.
+- **Workflow Status:** Statusfeld, Live-Schrittkarten im Chat (Kapitel 25).
 - Strukturierte Logs: `workflow.started`, `workflow.node`, `workflow.routing`, `workflow.retry`, `workflow.finished`, `workflow.human_decision`.
 
 **POSSIBLE FUTURE IMPROVEMENTS:** Metriken und Dashboards, Kostenverfolgung, Traces über OpenTelemetry, Alarme, Evaluations-Pipelines.
@@ -514,5 +515,160 @@ Ehrliche Antwort: Für die Aufgabe selbst ist es **nicht zwingend**. Der Nutzen 
 | Böen-Screening (MeteoSchweiz) | **PROTOTYPE** (indikativ, nur bis 1000 m) |
 | Hagel, Starkregen, Gewitter, Schnee, Hochwasser, Trockenheit | **PLANNED** (heute `UNKNOWN`) |
 | Automatisierungsstufe 3 (autonome Aktionen) | **PLANNED / bewusst nicht umgesetzt** |
-| Live-Fortschritt je Schritt, Metriken, externes Audit | **PLANNED** |
+| Agent neben dem Chat, Live-Ablauf je Schritt (SSE), Freigabekarte, Kommentar, Neuanalyse-Limit | **IMPLEMENTED** (Kapitel 25) |
+| Lauf überlebt Neustart des Webprozesses, fortsetzbarer Event-Stream | **PLANNED / POSSIBLE EXTENSION** |
+| Automatisierter Browser-Test (Playwright) der Chat-Seite | **PLANNED / POSSIBLE EXTENSION** |
+| Metriken, externes Audit | **PLANNED** |
 | Cloud-Run-/Cloud-Storage-Betrieb live getestet | **nicht getestet** |
+
+---
+
+## 25. Der Ablauf im Chat
+
+**Status:** Agent neben dem Chat, Live-Ablauf, Freigabekarte und Neuanalyse-Limit **IMPLEMENTED** (Tests 1–10 in `tests/test_weather_risk_chat_view.py`). Läufe mit simulierten Daten sind **SIMULATED**. Ein dauerhafter Job-Runner und ein automatisierter Browser-Test sind **PLANNED**.
+
+### 25.1 Wo die Anwendung liegt
+
+Der **Weather Risk Management KI-Agent** steht genau wie der Welcome Agent in der Agent-Liste neben dem Chat (`AGENT_REGISTRY`, gleiche Registrierung, gleiche Auswahl über den WebSocket). Wählt man ihn, begrüsst der Chat mit *«Bitte gib einen Ort ein (z. B. Bern).»*. Die App ist **nur noch über diesen Agent** erreichbar:
+
+| Pfad | Verhalten |
+|---|---|
+| `/` | Chat mit Agent-Liste (Welcome, Summarizer, Weather Risk Management KI-Agent) |
+| `/?agent=weather_risk_agent` | Chat mit vorausgewähltem Agent; `&workflow_id=<id>` zeigt einen gespeicherten Workflow |
+| `/agents/weather-risk`, `/weather-risk`, `/static/weather_risk.html` | Weiterleitung (307) auf `/?agent=weather_risk_agent` |
+| `/agents` | Weiterleitung (307) auf `/` |
+
+### 25.2 Warum der Chat nur den programmatischen Workflow anzeigt
+
+Der Chat sieht aus wie ein Gespräch mit einem Agent. Er **steuert aber nichts**:
+
+- Der Registry-Eintrag hat `chat_mode: "workflow"`. Die Eingabe geht deshalb **nicht an ein Sprachmodell**, sondern als Ort an den bestehenden Workflow. Es gibt **keinen freien LLM-Chat**, der entscheidet, was als Nächstes geschieht.
+- Der Ort wird mit derselben Regel geprüft wie im Schritt *Eingabe prüfen* (`team.input_problem`), und zwar **bevor** ein Workflow angelegt wird. Ein ungültiger Ort ergibt eine verständliche Meldung im Chat; es startet kein Workflow.
+- Reihenfolge, Routing, übersprungene Schritte, Fan-out/Fan-in, Gates, Retries und die Freigabe entscheidet allein der Programmcode (`team.py`, `routing.py`). An den Routing-Regeln wurde nichts geändert.
+- Das Frontend enthält **keine zweite Workflow-Logik**. Es zeigt nur Events an, die der Server aus dem Workflow-State ableitet (`chat_events.py`).
+
+### 25.3 (Code)-Schritte und KI-Agents
+
+Im Chat steht ein Schritt pro Karte, von oben nach unten. Der Status wird live aktualisiert und immer als **Icon und Text** angezeigt: ○ WARTEND, ◐ LÄUFT, ✔ ERLEDIGT, ⤼ ÜBERSPRUNGEN, ✖ FEHLER, ⏸ FREIGABE NÖTIG. Jede Karte zeigt ein Ergebnis in ein bis zwei Zeilen und aufklappbare *Details* (Evidence, Unknowns, Confidence, Kurzbegründung, Datenquelle), **kein Chain-of-Thought**.
+
+| Art | Kennzeichnung im Chat | Beispiele | Wer entscheidet? |
+|---|---|---|---|
+| Programmcode | Name endet auf **«(Code)»** | Eingabe prüfen (Code), Wetterdaten laden (Code), Datenqualität prüfen (Code), Routing-Entscheidung (Code), Governance-Gate (Code) | deterministische Regeln |
+| KI-Agent | Name endet auf **«KI-Agent»** | Weather Data Analyst KI-Agent, Severe Weather Risk KI-Agent, Insurance Impact KI-Agent, Claims Impact KI-Agent, Prevention & Customer Support KI-Agent, Risk & Governance KI-Agent, Devil's Advocate KI-Agent, Weather Orchestrator KI-Agent (Zusammenfassung) | LLM liefert nur ein validiertes Teilergebnis |
+| Mensch | **Human-Freigabe** | Freigeben, Ablehnen, Neu analysieren | eine Person |
+
+Die Karten zeigen die **tatsächliche Reihenfolge der Engine**. Diese weicht von einer naheliegenden Skizze («erst die Analyse-Agents, dann das Routing») bewusst ab: Die *Routing-Entscheidung (Code)* kommt **vor** den KI-Agents, weil sie bestimmt, welche Agents überhaupt laufen. Weather Data Analyst und Severe Weather Risk laufen parallel. Danach laufen Insurance, Claims und Prevention parallel. Zusätzlich sichtbar sind ML-Risikomodell (optional), regelbasierte Bewertung, Risiko-Qualitätsprüfung, Ergebnisse zusammenführen, Governance-Gate und Abschluss-Qualitätsprüfung. Übersprungene KI-Agents zeigen den Grund, z. B. *«Übersprungen – Risiko LOW (Routing-Regel)»*. Fehler zeigen Kategorie, Retries und Fallback, nie einen Stacktrace oder ein Secret.
+
+### 25.4 Wie die Status-Updates in den Chat kommen
+
+1. Die Engine erhält einen optionalen Beobachter `EventStream`. Er liest den State nur und kann den Ablauf nicht beeinflussen.
+2. Bei jedem Schrittwechsel (Start, Ende, Überspringen, Retry, Routing) erzeugt der Beobachter ein Event, aber nur für geänderte `NodeRecord`s.
+3. Jedes Event ist ein Pydantic-Modell (`WorkflowEvent`); ein ungültiges Event wird verworfen. Agent-Inhalte stammen nur aus State-Feldern, in die ausschliesslich **validierte** Agent-Ausgaben gelangen.
+4. Transport: **Server-Sent Events** (`POST /api/v1/weather-risk/team/stream`). Die Daten fliessen nur vom Server zum Browser, SSE ist reines HTTP und braucht im Gegensatz zu Polling kein wiederholtes Lesen des States. Der Chat-WebSocket bleibt für die LLM-Agents zuständig und wählt den Agent aus.
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant C as Chat (Browser)
+    participant API as API (FastAPI)
+    participant WF as Workflow Engine (team.py)
+    participant AG as KI-Agents
+    U->>C: wählt Weather Risk Management KI-Agent
+    C-->>U: «Bitte gib einen Ort ein (z. B. Bern).»
+    U->>C: «Bern»
+    C->>API: POST /weather-risk/team/stream
+    API->>API: Eingabe prüfen (gleiche Regel wie im Workflow)
+    alt ungültiger Ort
+        API-->>C: 422 + verständliche Meldung (kein Workflow)
+    else gültiger Ort
+        API->>WF: Workflow starten (Code steuert)
+        API-->>C: WORKFLOW_STARTED (Schrittplan, alle WARTEND)
+        loop jeder Schritt (Reihenfolge und Routing im Code)
+            WF-->>C: Status-Update LÄUFT
+            WF->>AG: nur bei KI-Agent-Schritten
+            AG-->>WF: strukturierte Ausgabe
+            WF->>WF: Schema- und Regelprüfung
+            WF-->>C: Status-Update ERLEDIGT / ÜBERSPRUNGEN / FEHLER
+        end
+        WF-->>C: WORKFLOW_FINISHED (Freigabekarte oder Ergebnis)
+        U->>C: Freigeben / Ablehnen / Neu analysieren (+ Kommentar)
+        C->>API: POST /team/{id}/approval
+        API->>WF: Entscheidung + Audit Trail (nur bei FREIGABE NÖTIG)
+        API-->>C: Ergebnis (ABGESCHLOSSEN / ABGELEHNT / neuer Durchlauf)
+    end
+```
+
+### 25.5 Human-Freigabe im Chat
+
+- **Freigabe nötig (z. B. HIGH, SEVERE):** Der Workflow endet in `WAITING_FOR_HUMAN_APPROVAL`. Die Freigabekarte zeigt:
+  - Zusammenfassung (Weather Orchestrator KI-Agent)
+  - Risiko und empfohlene Massnahmen (nicht ausgeführt)
+  - Devil's-Advocate-Verdict, Confidence und Datenqualität
+  - unter «Weitere Details»: Versicherungs- und Claims-Relevanz, Governance-Befunde, Unknowns
+  - den Hinweis *«Die KI unterstützt die Entscheidung. Es wird keine Kundenkommunikation automatisch versendet.»*
+  - die Buttons **Freigeben**, **Ablehnen**, **Neu analysieren** und einen optionalen Kommentar
+- **Freigeben:** Status `APPROVED`, im Chat als ABGESCHLOSSEN mit Endergebnis. Nichts wird ausgeführt oder versendet.
+- **Ablehnen:** Status `REJECTED`, kontrollierter Abschluss ohne Massnahmen.
+- **Neu analysieren:** Ein neuer Durchlauf erscheint im Chat, mit Verweis auf die vorherige Workflow-ID. Die Anzahl ist begrenzt (`WEATHER_RISK_MAX_REANALYSES`, Standard 2).
+- **Keine Freigabe nötig (z. B. LOW):** Der Chat zeigt *«Keine menschliche Freigabe erforderlich»* und direkt das Ergebnis.
+- **Audit Trail:** Entscheidung, Zeitpunkt, Kommentar und Workflow-ID; keine Identität der Person. Der Kommentar wird nicht geloggt; E-Mail-Adressen lehnt der Server ab.
+- **Schutz vor Fehlbedienung:** Die Buttons werden nach der Entscheidung deaktiviert. Der Server akzeptiert eine Entscheidung nur im Status `WAITING_FOR_HUMAN_APPROVAL` und in der aktuellen Version, sonst antwortet er mit HTTP 409.
+
+### 25.6 So sieht es aus (ASCII-Mockup, SIMULATED DATA)
+
+```
+Agents                      │ Weather Risk Management KI-Agent
+ 👋 Welcome Agent           │   Bitte gib einen Ort ein (z. B. Bern).
+ 📄 Summarizer Agent        │                                   Du: Bern
+ 🌦 Weather Risk            │ ┌ SIMULATED DATA – keine realen Wetterdaten ┐
+    Management Agent ◀      │ ✔ ERLEDIGT  Eingabe prüfen (Code)
+                            │ ✔ ERLEDIGT  Wetterdaten laden (Code)
+                            │     Quelle: SIMULATED DATA · … geladen.
+                            │ ✔ ERLEDIGT  Datenqualität prüfen (Code)
+                            │ ⤼ ÜBERSPRUNGEN ML-Risikomodell, optional (Code)
+                            │ ✔ ERLEDIGT  Routing-Entscheidung (Code)
+                            │     ➜ Risiko SEVERE → Vollprüfung …
+                            │ ⇉ Parallel: Weather Data Analyst + Severe Weather Risk
+                            │ ✔ ERLEDIGT  Severe Weather Risk KI-Agent
+                            │     Risiko: SEVERE · Ereignisse: STORM · Confidence: LOW
+                            │ ⇉ Parallel: Insurance / Claims / Prevention KI-Agent
+                            │ ✔ ERLEDIGT  Claims Impact KI-Agent
+                            │     Relevanz: HIGH · Schadenvolumen: UNKNOWN
+                            │ ✔ ERLEDIGT  Devil's Advocate KI-Agent
+                            │     Verdict: MONITOR SITUATION · …
+                            │ ⏸ FREIGABE NÖTIG  Human-Freigabe
+                            │ ┌ Human-Freigabe ─────────────────────────┐
+                            │ │ Zusammenfassung (Weather Orchestrator)   │
+                            │ │ Risiko SEVERE · Massnahmen · Confidence  │
+                            │ │ [Freigeben] [Ablehnen] [Neu analysieren] │
+                            │ │ Kommentar (optional): ____________       │
+                            │ └─────────────────────────────────────────┘
+ Datenquelle [Simuliert ▾]  Szenario [storm_severe ▾]
+ [ Ort eingeben, z. B. Bern                                  ] [Send]
+```
+
+### 25.7 Grenzen
+
+- Der Live-Stream besteht nur, solange die Anfrage offen ist. Bricht der Browser ab, läuft der Workflow weiter und wird gespeichert; über `/?agent=weather_risk_agent&workflow_id=<id>` lässt er sich nach Abschluss neu laden. Verpasste Events werden nicht nachgeliefert, und der Chatverlauf überlebt kein Neuladen der Seite.
+- Der Lauf findet im Webprozess statt. Ein Neustart bricht ihn ab; er bleibt `RUNNING` (**PLANNED:** dauerhafter Job-Runner).
+- Der Chat nimmt nur einen Ort an. Datenquelle und Szenario wählt man über dem Eingabefeld; eine freie Frage an den Workflow gibt es im Chat nicht.
+- Die Browser-Darstellung ist nicht automatisiert getestet; Routen, Registrierung, Events und Endpoints prüfen die Tests über die echte App (**PLANNED:** Playwright-Test). Manuell geprüft wurde sie mit Headless Edge.
+- Die Kurzbegründung ist eine vom Agent gelieferte Zusammenfassung, nicht seine internen Überlegungen. Ihre fachliche Richtigkeit wird nicht bewiesen, nur ihr Format und einige Regeln.
+
+### 25.8 Diskussionsfrage
+
+**Erhöht ein sichtbarer Agent-Ablauf das Vertrauen – oder erzeugt er Scheinsicherheit?**
+
+Anregungen für die Diskussion:
+
+- **Für mehr Vertrauen:**
+  - Man sieht, welche Schritte Code und welche KI sind.
+  - Man sieht, warum Agents übersprungen wurden, wo Retries und Fallbacks griffen und dass ein Mensch entscheidet. Fehler werden nicht versteckt.
+- **Gefahr der Scheinsicherheit:**
+  - Viele grüne Häkchen wirken wie Prüfungen. Sie belegen aber nur, dass Schema- und Regelprüfungen bestanden wurden, nicht, dass die Aussagen stimmen.
+  - Bei simulierten Daten ist der Ablauf genauso «sauber» wie bei echten.
+  - Eine Reasoning Summary klingt begründet, ist aber selbst KI-Text.
+- **Leitfragen:**
+  - Welche Information auf der Freigabekarte würde Sie zum Ablehnen bewegen?
+  - Wie verhindert man, dass «Freigeben» zur Routine-Bestätigung wird (Automation Bias)?
+  - Sollte ein Kommentar beim Ablehnen Pflicht sein?

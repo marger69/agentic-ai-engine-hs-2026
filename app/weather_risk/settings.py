@@ -20,6 +20,8 @@ class Settings:
     human_approval_min_level: str = "HIGH"
     # Conservative assumption: recommendations at or above the minimum level can affect customers.
     recommendations_affect_customers: bool = True
+    # How often a person may request a reanalysis of the same request (chain length).
+    max_reanalyses: int = 2
 
     @property
     def max_attempts(self) -> int:
@@ -63,4 +65,5 @@ def load_settings() -> Settings:
         ml_model_path=os.getenv("WEATHER_RISK_ML_MODEL_PATH", "").strip(),
         human_approval_min_level=min_level,
         recommendations_affect_customers=affects == "true",
+        max_reanalyses=_number("WEATHER_RISK_MAX_REANALYSES", 2, 0, 5, int),
     )
