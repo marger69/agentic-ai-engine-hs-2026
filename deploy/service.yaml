@@ -121,8 +121,13 @@ spec:
             - name: SESSION_BACKEND
               value: VERTEX
 
-            # RAG corpus — empty means the app reuses the corpus with its
-            # display name, or creates one on first use if none exists.
+            # RAG Engine — off: /api/v1/rag/* return 404 and no corpus (no Spanner
+            # instance) is created. The knowledge base uses OKF (knowledge/) instead.
+            - name: RAG_ENABLED
+              value: "false"
+
+            # RAG corpus (only with RAG_ENABLED=true) — empty means the app reuses
+            # the corpus with its display name, or creates one on first use.
             # Pin to projects/{id}/locations/{loc}/ragCorpora/{id} once stable.
             - name: RAG_CORPUS
               value: ""

@@ -535,49 +535,49 @@ tells the model: `google_search_agent` for a topic without a source, `url_contex
 for given URLs, `load_web_page` only as a fallback, the weather specialist for Swiss
 weather. The choice is made by the model (not by code) – unlike the Weather Risk Team below.
 
-### Web tools compared: `url_context` vs `load_web_page`
+### Web tools compared: `google_search`, `url_context`, `load_web_page`
 
-Both read a web page for the Summarizer, but they work very differently:
+All three bring web content into the Summarizer, but they answer different questions:
+`google_search` finds sources for a **topic**, `url_context` and `load_web_page` read a
+**given URL**.
 
-| | `url_context` (built-in, via `url_context_agent`) | `load_web_page` (function tool) |
-|---|---|---|
-| Where the page is fetched | by Gemini on Google's side | by **this server** (Python `requests` + BeautifulSoup) |
-| What the agent gets back | an **answer of the model** grounded on the page | the **raw extracted text** of the page |
-| Extra model request | yes (own agent, own request) | no (text goes into the Summarizer's context) |
-| Combinable with other tools in one agent | no → needs `AgentTool` | yes |
-| Network from our server | not needed | needed; ADK blocks private/loopback addresses |
-| Errors | soft: the model writes a text (see example 2) | hard and visible: `Failed to fetch url: …` |
-| Cost | model tokens incl. page content (`tool_use_prompt_token_count`) | page text counts as input tokens of the Summarizer |
-| Typical use | summarize / analyse given URLs | fallback, or when the exact text is needed |
+| | `google_search` (built-in, via `google_search_agent`) | `url_context` (built-in, via `url_context_agent`) | `load_web_page` (function tool) |
+|---|---|---|---|
+| Input | a question or topic; the model writes its own search queries | URLs in the request | exactly one URL |
+| Where the content comes from | Google Search results, chosen by Google and the model | the given page, fetched by Gemini on Google's side | the given page, fetched by **this server** (Python `requests` + BeautifulSoup) |
+| What the agent gets back | an **answer of the model**, grounded on search results, with source list | an **answer of the model**, grounded on the page | the **raw extracted text** of the page |
+| Sources | several, often third-party sites; links are `vertexaisearch` redirect URLs, the titles name the domains | the given page | the given page |
+| Extra model request | yes (own agent, own request) | yes (own agent, own request) | no (text goes into the Summarizer's context) |
+| Combinable with other tools in one agent | no → needs `AgentTool` | no → needs `AgentTool` | yes |
+| Network from our server | not needed | not needed | needed; ADK blocks private/loopback addresses |
+| Errors | no "page missing": it always finds *something*, possibly on a related topic | soft and inconsistent: the model writes a text, sometimes saying the page failed | hard and visible: `Failed to fetch url: …` |
+| Cost | model tokens; grounding with Google Search is priced separately ([pricing](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing)) | model tokens incl. page content (`tool_use_prompt_token_count`) | page text counts as input tokens of the Summarizer |
+| Typical use | topic or claim without a source, current information | summarize / analyse given URLs | fallback, or when the exact text is needed |
 
-**Example results — real run on 2026-12-05** (same question for both, model
-`gemini-3.5-flash`; script not part of the repo, numbers are from one run and vary):
+**Example results — two runs on 2026-12-06** with
+[`scripts/compare_web_tools.py`](scripts/compare_web_tools.py) (model `gemini-3.5-flash`;
+numbers vary between runs, both runs are shown as a range).
 
-Question: *"Fasse in 2 Sätzen zusammen, was diese API liefert und ob ein API-Key nötig ist: &lt;URL&gt;"*
+Question: *"Fasse in 2 Sätzen zusammen, was diese API liefert und ob ein API-Key nötig ist: &lt;target&gt;"*
 
-1. `https://open-meteo.com/en/docs/geocoding-api` (page exists)
-   - `load_web_page`: 0.2 s, **3,373 characters** of raw text, starting with
-     *"Geocoding API | Open-Meteo.com Search locations globally in any language Search for
-     cities or postal code Preview and API URL …"* – the Summarizer still has to read and summarize it.
-   - `url_context_agent`: 6.1 s, 261 prompt tokens + **2,421 tool tokens** (page content), answer:
-     *"Die Open-Meteo Geocoding API ermöglicht die weltweite Suche nach Städten oder
-     Postleitzahlen und liefert dazu passende Geodaten wie Koordinaten …, Höhenangaben,
-     Zeitzonen sowie administrative Informationen. Für die nicht-kommerzielle Nutzung
-     (bis zu 10.000 Anfragen pro Tag) ist kein API-Key erforderlich …"*
-2. `https://open-meteo.com/does-not-exist-xyz` (page does not exist)
-   - `load_web_page`: 0.1 s, `Failed to fetch url: https://open-meteo.com/does-not-exist-xyz` – clear.
-   - `url_context_agent`: 8.9 s, answer: *"Die angegebene Seite … konnte nicht abgerufen werden [1.1],
-     allerdings stellt Open-Meteo generell Open-Source-Wetterdaten … bereit. Für die
-     nicht-kommerzielle Nutzung der API ist standardmäßig kein API-Key erforderlich."*
-     – it **says** the page failed but still answers from general knowledge.
+| Case | `load_web_page` | `url_context_agent` | `google_search_agent` |
+|---|---|---|---|
+| 1 page exists: `https://open-meteo.com/en/docs/geocoding-api` | 0.2 s, **3,373 characters** of raw text (*"Geocoding API \| Open-Meteo.com Search locations globally …"*), still to be summarized | 6.4–7.4 s, 110 prompt + **2,053 tool tokens**; correct answer (coordinates, elevation, time zone; no key below 10,000 requests/day); source: the page | 9.4–33.5 s, 2–5 search queries; correct answer plus population from other sources; sources: open-meteo.com **and** sandbase.ai, aisa.one, apify.com |
+| 2 page missing: `https://open-meteo.com/does-not-exist-xyz` | 0.1 s, `Failed to fetch url: …` | 6.2–6.9 s; run 1 says the URL does not exist, **run 2 does not mention it**; both answer about Open-Meteo in general | 5.0–6.8 s; **run 1 does not mention the missing page**, run 2 does; both answer about the weather API instead of the geocoding API |
+| 3 topic, no URL: *"die Open-Meteo Geocoding API"* | not applicable | not applicable | 4.7–5.9 s, correct answer; sources in run 2 only aisa.one, sandbase.ai, github.com, dev.to – **not** open-meteo.com |
 
-**Conclusion.** `url_context` gives a ready answer and is the better first choice for
-"summarize this URL"; `load_web_page` is cheaper, faster and more transparent (you see
-exactly what was read) and fails loudly. Example 2 shows why the Summarizer's
-instruction says *"Never claim to have read a page that could not be loaded"* and
-keeps `load_web_page` as the fallback. Limits: one page, one question, one run – no
-systematic evaluation; JavaScript-rendered pages and pages behind login were not
-tested (`load_web_page` does not run JavaScript).
+**Conclusion.**
+- `google_search` is the only tool for a topic without a source, and it gave correct answers
+  in all runs. But its sources are whatever ranks: third-party pages next to (or instead of)
+  the original. That is why the instruction asks the Summarizer to name the sources it relied
+  on, and why it should not be used when the user gave a URL.
+- `url_context` gives a ready answer and is the better first choice for "summarize this URL".
+- `load_web_page` is cheaper, faster and more transparent (you see exactly what was read), and
+  it is the only tool that fails loudly. Case 2 shows why the instruction says *"Never claim to
+  have read a page that could not be loaded"* and keeps `load_web_page` as the fallback: both
+  built-in tools answered from general knowledge and only sometimes said the page was missing.
+- Limits: one API, three cases, two runs – no systematic evaluation. JavaScript-rendered pages
+  and pages behind login were not tested (`load_web_page` does not run JavaScript).
 
 ### Weather Risk Intelligence Team (demonstrator)
 
@@ -1480,8 +1480,10 @@ der „fixed configuration" des Tiers Basic und daraus, dass erst *Unprovisioned
 stoppt.
 
 > **Achtung:** Der bestehende [`rag_engine_handler.py`](app/context/rag/rag_engine_handler.py)
-> legt beim ersten Aufruf von `/api/v1/rag/*` ein Korpus an. Ohne gewählten Modus gilt der
-> Spanner-Modus, also eine laufende Spanner-Instanz. Wer das nur ausprobiert, sollte danach das
+> aus dem Starter-Code legt beim ersten Aufruf von `/api/v1/rag/*` ein Korpus an. Ohne gewählten
+> Modus gilt der Spanner-Modus, also eine laufende Spanner-Instanz. Deshalb ist die RAG Engine
+> jetzt hinter dem Flag `RAG_ENABLED` (Standard `false`): Die Routen antworten mit 404, und der
+> Handler ruft die RAG-API nie auf. Wer sie mit `RAG_ENABLED=true` ausprobiert, sollte danach das
 > Tier *Unprovisioned* setzen. Das löscht die Daten der RAG Engine endgültig.
 
 **Was wir aufgeben.** Die Suche versteht keine Umschreibungen. „Qualitätskriterien" findet nur

@@ -88,7 +88,12 @@ MEMORY_BANK_LOCATION: str = os.getenv("MEMORY_BANK_LOCATION", GOOGLE_CLOUD_LOCAT
 # Defaults to "IN_MEMORY" locally, "VERTEX" on Cloud Run.
 SESSION_BACKEND: str = os.getenv("SESSION_BACKEND", "VERTEX" if IS_CLOUD_RUN else "IN_MEMORY")
 
-# Agent Platform RAG Engine corpus resource name (auto-created if empty).
+# Agent Platform RAG Engine (starter code, unused by any agent). Off by default: the first
+# call to /api/v1/rag/* creates a corpus, which in the default Spanner mode runs and bills a
+# Spanner instance even without queries. The knowledge base uses OKF instead (knowledge/).
+RAG_ENABLED: bool = os.getenv("RAG_ENABLED", "false").strip().lower() == "true"
+
+# Agent Platform RAG Engine corpus resource name (auto-created if empty and RAG_ENABLED).
 # Format: projects/{project}/locations/{location}/ragCorpora/{id}
 RAG_CORPUS: str = os.getenv("RAG_CORPUS", "")
 

@@ -1,6 +1,8 @@
 """RAG engine handler – manages an Agent Platform RAG corpus for document retrieval.
 
-Auto-provisions a RAG corpus on first use if ``RAG_CORPUS`` is not set.
+Disabled unless ``RAG_ENABLED=true``: then it auto-provisions a RAG corpus on first use if
+``RAG_CORPUS`` is not set. Without the flag it never calls the RAG API, so no corpus (and no
+Spanner instance) is created by accident.
 Provides helpers for importing files and listing documents.
 
 Uses the ``agentplatform`` client (``client.rag``), which replaces the
@@ -107,6 +109,10 @@ class RagEngineHandler:
             return
         with self._lock:
             if self._initialized:          # double-check after acquiring lock
+                return
+            if not config.RAG_ENABLED:
+                logger.info("RAG engine disabled (RAG_ENABLED is not true)")
+                self._initialized = True
                 return
             try:
                 self._corpus_name = _get_or_create_corpus()

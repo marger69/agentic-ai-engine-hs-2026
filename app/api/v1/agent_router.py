@@ -1,6 +1,6 @@
 """Agent listing API – v1."""
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from google.adk.errors.input_validation_error import InputValidationError
 from fastapi.responses import Response
 from pydantic import BaseModel
@@ -120,7 +120,13 @@ async def get_memories(
 # ── RAG corpus management ───────────────────────────────────────────────
 
 
-@agent_router.get("/rag/files")
+def require_rag_enabled() -> None:
+    """404 unless ``RAG_ENABLED=true``: the first RAG call would create a billed corpus."""
+    if not config.RAG_ENABLED:
+        raise HTTPException(status_code=404, detail="RAG engine disabled (set RAG_ENABLED=true)")
+
+
+@agent_router.get("/rag/files", dependencies=[Depends(require_rag_enabled)])
 async def get_rag_files() -> dict:
     """List all files in the RAG corpus."""
     if not rag_engine_handler.available:
@@ -132,7 +138,7 @@ class RagImportRequest(BaseModel):
     gcs_uris: list[str]
 
 
-@agent_router.post("/rag/import")
+@agent_router.post("/rag/import", dependencies=[Depends(require_rag_enabled)])
 async def import_rag_files(body: RagImportRequest) -> dict:
     """Import files from GCS URIs into the RAG corpus."""
     if not rag_engine_handler.available:
@@ -140,7 +146,7 @@ async def import_rag_files(body: RagImportRequest) -> dict:
     return await rag_engine_handler.import_files(body.gcs_uris)
 
 
-@agent_router.delete("/rag/files")
+@agent_router.delete("/rag/files", dependencies=[Depends(require_rag_enabled)])
 async def delete_rag_file(
     file_name: str = Query(..., description="RAG file resource name"),
 ) -> dict:
