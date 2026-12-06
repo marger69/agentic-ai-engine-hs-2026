@@ -348,6 +348,10 @@ What the log shows:
 - For document agents the state values are logged as `<omitted>`, only the keys: `review_original`
   holds the user's document.
 
+**Recorded evidence.** [docs/evidence/session-dump-2026-12-06.md](docs/evidence/session-dump-2026-12-06.md)
+lists every event of two real Summarizer sessions with its `state_delta`
+(`scripts/dump_session.py`): `user:summary_length` crosses into session 2, `summary_count` does not.
+
 **Limitation.** The user ID is fixed: `USER_ID = "user-12345"` in [config.py:24](app/config.py#L24),
 because the app has no login. All browser users therefore share `user:` state and the Memory
 Bank. Per-user scoping is wired through (`user_id` goes to every session and memory call) but
@@ -395,6 +399,10 @@ one memory.
 2. Reload the page (new connection, new session), wait about a minute for the extraction.
 3. "Was weisst du über mich?" → `load_memory` finds the preference. Or paste a text: the
    summary comes as three bullet points without being asked (`preload_memory`).
+
+A recorded run of these steps against the running app, with the Memory Bank empty before it:
+[docs/evidence/run-2026-12-06.md](docs/evidence/run-2026-12-06.md), section 3
+(`scripts/collect_evidence.py`; overview of all evidence in [docs/evidence/](docs/evidence/README.md)).
 
 Memory Bank generation, embeddings and the preload search per request are billed by Google
 Cloud (see the [Agent Platform pricing page](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing)).
