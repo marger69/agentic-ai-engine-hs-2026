@@ -74,6 +74,27 @@ Erfolgreich, wenn:
   mit Stärken und Schwächen (Treue gegenüber Lesbarkeit, Risiko von Halluzinationen),
 - die letzte Zeile lautet: `Wissensbasis: glossary/extractive-summary, glossary/abstractive-summary`.
 
+## Szenarien 2 und 3 ohne UI
+
+`python scripts/okf_live_scenarios.py 2` spielt Szenario 2 und 3 je zweimal mit dem echten
+Modell durch, jeweils in einer frischen Session. Memory und Artefakte bleiben im Speicher.
+
+## Ergebnisse vom 6. Dezember 2026 (`gemini-3.5-flash`)
+
+| Szenario | Weg | Tool-Aufrufe in Reihenfolge | Letzte Zeile der Antwort | Ergebnis |
+|---|---|---|---|---|
+| 1 Paper | UI, Summarizer | `okf_search` (Guideline, „scientific paper wissenschaftliche Arbeit“) → `okf_read guidelines/scientific-paper` → `okf_read formats/structured-summary` → `count_summary` | – (im Log nicht enthalten) | ✅ |
+| 1b Paper | UI, Summarizer + Critique | Runde 1: `okf_search` → `okf_read guidelines/scientific-paper` → `okf_read formats/structured-summary`; Log `Knowledge base used`; Critique 10/10, accept | Bewertungsblock mit `Wissensbasis: …` | ✅ |
+| 2 Protokoll, Lauf 1 | Skript | `okf_search` (Guideline, „Protokoll Meeting“) → `okf_read guidelines/meeting-minutes` → `okf_read formats/bullet-summary` → `count_summary` | `Wissensbasis: guidelines/meeting-minutes, formats/bullet-summary` | ✅ |
+| 2 Protokoll, Lauf 2 | Skript | dieselbe Reihenfolge (Query „Protokoll Meeting minutes“) | dieselbe Zeile | ✅ |
+| 3 Frage, Lauf 1 | Skript | `okf_search` (GlossaryTerm, „extraktiv abstraktiv“) → `okf_read glossary/abstractive-summary` → `okf_read glossary/extractive-summary` → `count_summary` | `Wissensbasis: glossary/extractive-summary, glossary/abstractive-summary` | ✅, aber `count_summary` ist hier überflüssig: Das Modell hat eine Frage beantwortet, keine Zusammenfassung geschrieben |
+| 3 Frage, Lauf 2 | Skript | wie Lauf 1, ohne `count_summary` | dieselbe Zeile | ✅ |
+
+Kein Lauf hat `google_search_agent` aufgerufen oder eine `doc_id` geraten. In der UI gab es
+am selben Tag zwei Summarizer-Turns ohne jeden Tool-Aufruf, in einer langen Session mit
+vorherigem Paper-Verlauf. Ihr Inhalt ist nicht geloggt, deshalb lässt sich nicht sagen, ob
+das Szenario-Eingaben waren.
+
 ## Woran man Fehler erkennt
 
 | Beobachtung | Ursache | Wo ansetzen |

@@ -230,6 +230,60 @@ The application will be available at **http://localhost:8000**. The chat interfa
 
 When you open the chat, the **greeting agent** welcomes you. It is the default agent: a teaching assistant for this lecture. Ask it for help with setting up and running the project, or for resources to prepare for the upcoming sessions.
 
+### System architecture — IMPLEMENTED
+
+One FastAPI app serves the chat UI and runs every agent with its own ADK `Runner`. External
+pieces are the weather MCP server, the critique agent (A2A) and the Google Cloud services.
+
+```mermaid
+flowchart LR
+  UI["Browser chat UI<br/>chat.html, WebSocket /ws"] --> API["FastAPI<br/>agentic_ai_main.py"]
+  API --> H["AgentTeamHandler<br/>one ADK Runner per agent"]
+  H --> REG{{"Agent registry<br/>agent_registry.py"}}
+  REG --> G["greeting_agent"]
+  REG --> S["summaryzer_agent<br/>LlmAgent"]
+  REG --> R["summary_review_agent<br/>Workflow"]
+  REG --> W["weather_risk_agent<br/>Workflow + human approval"]
+
+  S --> WEB["google_search_agent, url_context_agent<br/>(AgentTool) + load_web_page"]
+  S --> WA["swiss_weather_agent<br/>McpToolset"]
+  S --> DOC["save / list / load_document"]
+  S --> OKF["OkfToolset<br/>okf_search, okf_read, ..."]
+  S --> MEM["preload_memory, load_memory<br/>memorize_session, remember_fact"]
+
+  R --> RS["review_summarizer<br/>okf_search, okf_read"]
+  R --> CA["critique_agent<br/>RemoteA2aAgent"]
+  R --> DOC
+
+  WA --> MCP["Weather MCP server<br/>STDIO or Streamable HTTP"]
+  W --> MCP
+  MCP --> OM[("Open-Meteo API")]
+  CA -- "A2A JSON-RPC, X-API-Key" --> EXT["Critique agent<br/>external A2A server, Docker"]
+  OKF --> KB[("knowledge/<br/>OKF bundle")]
+  RS --> KB
+  DOC --> ART[("Artifact service<br/>GCS bucket or memory")]
+  MEM --> MB[("Vertex AI Memory Bank<br/>Agent Runtime")]
+  H --> SES[("Session service<br/>Vertex or in-memory")]
+```
+
+Where data lives and how long it survives:
+
+| Store | Scope | Survives | Holds |
+|---|---|---|---|
+| Session state, no prefix | one session | until "New Session" | `last_summary`, `summary_count`, `review_*` |
+| Session state, `user:` | all sessions of a user in one app | see [State and session](#state-and-session--implemented) | `user:summary_length` |
+| Memory Bank | `app_name` + `user_id` | restarts and new sessions | facts about the user |
+| Artifacts | session, or user (`user:` file names) | restarts (GCS; bucket deletes objects after 30 days) | uploads, saved summaries |
+| `knowledge/` | everyone, read-only | it is part of the repository | team rules for summaries |
+| Weather risk store | one analysis | restarts (SQLite or Cloud Storage) | workflow state and audit trail |
+
+Details: [State and session](#state-and-session--implemented),
+[Memory Bank](#memory-bank-long-term-memory--implemented),
+[docs/artifact_service.md](docs/artifact_service.md),
+[docs/a2a_overview.md](docs/a2a_overview.md),
+[Wissensbasis](#wissensbasis-warum-okf-statt-vertex-ai-rag-engine--implemented),
+[Weather Risk Intelligence Team](#weather-risk-intelligence-team-demonstrator).
+
 ### Summarize text and documents
 
 Select **Summarizer Agent** in the sidebar. Paste text into the chat or attach
@@ -248,6 +302,102 @@ documents in later sessions. This agent's conversation is kept only in the
 server's memory for the lifetime of the WebSocket connection, including on
 Cloud Run. Disconnecting or starting a new session discards the conversation,
 not the artifacts.
+
+### State and session — IMPLEMENTED
+
+**Scopes used.** State is a dictionary per session; the key prefix decides how far a value
+reaches (ADK merges `user:` and `app:` values into every session of the same user or app).
+
+| Prefix | Lifetime | Example in this project | Where |
+|---|---|---|---|
+| none | this session | `summary_count` (summaries in this session), `last_summary` (via `output_key`), `review_*` (data passed between workflow nodes) | [tools.py:46](app/agent_repo/summaryzer_agent/tools.py#L46), [agent.py](app/agent_repo/summaryzer_agent/agent.py) `output_key`, [workflow.py](app/agent_repo/summary_review_agent/workflow.py) |
+| `user:` | every session of the same user in this app | `user:summary_length`, set by `save_summary_preference`, read in the instruction as `{user:summary_length?}` | [tools.py:31](app/agent_repo/summaryzer_agent/tools.py#L31), [prompt.py](app/agent_repo/summaryzer_agent/prompt.py) |
+| `temp:` | this invocation only, never stored | `temp:summary_counted` | [tools.py:47](app/agent_repo/summaryzer_agent/tools.py#L47) |
+| `app:` | every user of the app | not used: no value should be shared by all users | – |
+
+**How a value gets into the state.** A tool writes `tool_context.state[...]`; ADK puts the
+change into the `state_delta` of the tool-response event. `output_key` does the same with the
+agent's final answer. The session service applies the delta when it appends the event, and
+sets `last_update_time` to that moment. Without an event there is no state change.
+
+**Session lifecycle.**
+- Selecting an agent creates a session or reuses the open one; **New Session** creates a new
+  one: unprefixed state starts empty, `user:` state is kept.
+- The two document agents (Summarizer, Summarizer + Critique) use a private
+  `InMemorySessionService` per WebSocket connection, so uploaded documents never leave the
+  server process. Their sessions and `user:` state end when the browser tab reloads or
+  disconnects; long-term facts belong in the [Memory Bank](#memory-bank-long-term-memory--implemented).
+- All other agents use `SESSION_BACKEND`: `IN_MEMORY` locally, `VERTEX`
+  (`VertexAiSessionService`) on Cloud Run.
+
+**Session log.** After every turn [agent_team_handler.py](app/handlers/agent_team_handler.py)
+(`_log_session`) logs the session: real example from 2026-12-06, Summarizer, paper upload:
+
+```
+Session state after turn  app_name=summaryzer_agent_app event_count=16
+  last_update_time=1796571543.560833 state_keys=['last_summary', 'summary_count']
+  tool_calls=['okf_search', 'okf_read', 'okf_read', 'count_summary'] user_id=user-12345
+```
+
+What the log shows:
+- `event_count` grew from 6 to 16 in this turn: the user message, four tool calls with one
+  response each, and the answer. A turn without tools adds exactly two events.
+- `temp:summary_counted` never appears in `state_keys`: `temp:` values are not stored.
+- `preload_memory` never appears in `tool_calls`: it is no function call but adds the memories
+  to the request before the model sees it.
+- For document agents the state values are logged as `<omitted>`, only the keys: `review_original`
+  holds the user's document.
+
+**Limitation.** The user ID is fixed: `USER_ID = "user-12345"` in [config.py:24](app/config.py#L24),
+because the app has no login. All browser users therefore share `user:` state and the Memory
+Bank. Per-user scoping is wired through (`user_id` goes to every session and memory call) but
+needs an authenticated user ID to mean anything.
+
+### Memory Bank (long-term memory) — IMPLEMENTED
+
+**Setup.** [memory_bank_handler.py](app/context/memory/memory_bank_handler.py) creates a
+`VertexAiMemoryBankService` for the Agent Runtime that
+[agent_engine.py](app/context/agent_engine.py) finds or creates (display name
+`agentic-ai-engineering-memory`, or `AGENT_ENGINE_ID`). The generation model and the
+embedding model (`EMBEDDING_MODEL`, EU endpoint) are pinned so that Memory Bank stays in
+`MEMORY_BANK_LOCATION`. If the runtime cannot be reached, the app runs without memory and
+logs a warning. Of the document agents only the Summarizer gets the service (`has_memory` in
+the agent registry); its memory tools exist only there.
+
+**Saving: three ways, all deliberate.**
+
+| Way | Trigger | What is stored |
+|---|---|---|
+| `memorize_session` | the user asks ("Merk dir das") | Memory Bank extracts facts about the user from the session's events (LLM, asynchronous, merged with existing memories) |
+| `remember_fact` | the user asks to remember one fact | exactly that sentence, no extraction (`add_memory`) |
+| `autosave_session_to_memory` | after every turn, only with `SUMMARIZER_MEMORY_AUTOSAVE=TRUE` | like `memorize_session` |
+
+Saving is off by default because a Summarizer session contains whole documents; the
+instruction also forbids storing document content, only facts about the user.
+
+**Loading: Preload and Load together.**
+- `preload_memory` runs in code before **every** model request: it searches the memories with
+  the text of the current user message and adds the hits to the request as a
+  `<PAST_CONVERSATIONS>` block (transient user content: sent to the model, not stored in the
+  session; `google/adk/tools/preload_memory_tool.py` in ADK 2.15.0).
+  Preferences such as "always three bullet points" apply without the model having to think of
+  it. Cost: one memory search per request.
+- `load_memory` is a tool the model calls when it decides to: for "Was weisst du über mich?",
+  or when the similarity search with the current message found nothing useful.
+
+**Scope.** ADK stores and searches memories under `app_name` + `user_id`
+(`summaryzer_agent_app` + `USER_ID`); see the limitation above: without login all users share
+one memory.
+
+**Checking that memory crosses sessions.**
+1. Summarizer: "Ich möchte Zusammenfassungen immer als drei Bullet Points. Merk dir das."
+   The log shows `Fact stored in memory bank` or `Session sent to memory bank`.
+2. Reload the page (new connection, new session), wait about a minute for the extraction.
+3. "Was weisst du über mich?" → `load_memory` finds the preference. Or paste a text: the
+   summary comes as three bullet points without being asked (`preload_memory`).
+
+Memory Bank generation, embeddings and the preload search per request are billed by Google
+Cloud (see the [Agent Platform pricing page](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing)).
 
 ### Swiss weather MCP server
 
