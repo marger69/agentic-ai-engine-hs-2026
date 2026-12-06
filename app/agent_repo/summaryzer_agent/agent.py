@@ -16,6 +16,7 @@ from google.adk.tools.mcp_tool.mcp_toolset import McpToolset
 from mcp import StdioServerParameters
 
 from app import config
+from app.context.artifacts.document_tools import list_documents, load_document, save_document
 from app.agent_repo.summaryzer_agent.prompt import SUMMARYZER_INSTRUCTION
 from app.agent_repo.summaryzer_agent.tools import (
     autosave_session_to_memory,
@@ -94,5 +95,9 @@ summaryzer_agent = LlmAgent(
         AgentTool(agent=url_context_agent),
         AgentTool(agent=weather_agent),
         load_web_page,
+        # Lecture 4: documents as artifacts (memory or GCS, see ARTIFACT_SERVICE)
+        save_document,
+        list_documents,
+        load_document,
     ],
 )

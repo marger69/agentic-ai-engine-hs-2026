@@ -2,7 +2,8 @@
 
 CODE CONTROLS THE LOOP. THE LLMs ONLY SUMMARIZE AND EVALUATE.
 
-    START → prepare → review_summarizer → record → critique_agent → judge
+    START → prepare ── Event(route="summarize") ──→ review_summarizer → record → critique_agent → judge
+                    └─ Event(route="save") ───────→ save_summary   (short "save as PDF" message)
     judge ── Event(route="revise") ──→ review_summarizer     (at most MAX_REVISIONS times)
           └─ Event(route="done") ────→ finalize
 
@@ -16,10 +17,17 @@ CODE CONTROLS THE LOOP. THE LLMs ONLY SUMMARIZE AND EVALUATE.
 * ``judge`` (FunctionNode): validates the evaluation, keeps the best version and decides the
   route. accept → done; revise → next round with the suggestions, until MAX_REVISIONS;
   critique failed → done, the summary is shown as "not evaluated" and the error is logged.
-* ``finalize`` (FunctionNode): the chat answer – best summary plus a compact evaluation.
+* ``finalize`` (FunctionNode): the chat answer – best summary plus a compact evaluation. If the
+  typed text with the upload asks to save ("… als PDF speichern"), it also saves the best summary
+  with the evaluation as appendix (``saving.py``, artifact via ``save_document``).
+* ``save_summary`` (FunctionNode): a later short message like "Speichere das als PDF" saves the
+  previous best summary without a new summary round.
 
 Session state (all keys ``review_*``): original, instructions, language, round, summary,
-evaluations (score per round), best (round, summary, score), status, feedback.
+evaluations (score per round), best (round, summary, score), status, feedback, save (format and
+scope of a save request), file_name (name of the uploaded file).
+
+The critique agent never gets artifact access: it receives original and summary over A2A only.
 """
 
 from __future__ import annotations
@@ -35,6 +43,12 @@ from google.genai import types
 
 from app import config
 from app.agent_repo.summary_review_agent import prompt
+from app.agent_repo.summary_review_agent.saving import (
+    build_document,
+    detect_save_request,
+    document_filename,
+    is_save_command,
+)
 from app.agent_repo.summary_review_agent.critique import (
     CRITIQUE_AGENT_NAME,
     ORIGINAL_KEY,
@@ -43,6 +57,8 @@ from app.agent_repo.summary_review_agent.critique import (
     build_critique_agent,
     parse_critique,
 )
+from app.context.artifacts.document_tools import save_document
+from app.context.artifacts.filenames import display_filename
 
 logger = structlog.get_logger(__name__)
 
@@ -59,6 +75,8 @@ STATUS_KEY = "review_status"
 FEEDBACK_KEY = "review_feedback"
 INSTRUCTIONS_KEY = "review_instructions"
 LANGUAGE_KEY = "review_language"
+SAVE_KEY = "review_save"
+FILE_NAME_KEY = "review_file_name"
 
 ACCEPTED, MAX_REACHED, NOT_EVALUATED = "accepted", "max_revisions", "not_evaluated"
 
@@ -94,6 +112,15 @@ def split_user_content(content: Any) -> tuple[str, str, str | None]:
     return typed, "", language
 
 
+def uploaded_file_name(content: Any) -> str | None:
+    """Name of the first uploaded file ("[File: name]" line), or None."""
+    for part in getattr(content, "parts", None) or []:
+        text = part.text or ""
+        if text.startswith(FILE_PREFIX):
+            return text.split("\n", 1)[0][len(FILE_PREFIX):].rstrip("]").strip() or None
+    return None
+
+
 # ── Evaluation bookkeeping ───────────────────────────────────────────────
 
 
@@ -122,9 +149,22 @@ def critique_error(ctx: Any) -> str:
 # ── Nodes ────────────────────────────────────────────────────────────────
 
 
-def prepare(ctx: Any, node_input: Any = None) -> str:
-    """Reset the review state for this message and build the round-1 request."""
-    original, instructions, language = split_user_content(node_input or getattr(ctx, "user_content", None))
+def prepare(ctx: Any, node_input: Any = None) -> Event:
+    """Route: a short save command → ``save``; otherwise reset the review state → ``summarize``."""
+    content = node_input or getattr(ctx, "user_content", None)
+    original, instructions, language = split_user_content(content)
+    file_name = uploaded_file_name(content)
+    if file_name is None and is_save_command(original):
+        request = detect_save_request(original)
+        ctx.state[SAVE_KEY] = {"format": request.format, "scope": request.scope}
+        if language:
+            ctx.state[LANGUAGE_KEY] = language
+        return Event(route="save")
+
+    # Only the typed text next to an upload can ask to save; never the document itself.
+    request = detect_save_request(instructions) if file_name else None
+    ctx.state[SAVE_KEY] = {"format": request.format, "scope": request.scope} if request else None
+    ctx.state[FILE_NAME_KEY] = file_name
     ctx.state[ORIGINAL_KEY] = original
     ctx.state[INSTRUCTIONS_KEY] = instructions
     ctx.state[LANGUAGE_KEY] = language
@@ -134,7 +174,7 @@ def prepare(ctx: Any, node_input: Any = None) -> str:
     ctx.state[BEST_KEY] = None
     ctx.state[STATUS_KEY] = None
     ctx.state[FEEDBACK_KEY] = None
-    return prompt.first_request(original, instructions, language)
+    return Event(route="summarize", output=prompt.first_request(original, instructions, language))
 
 
 def record(ctx: Any, node_input: Any = None) -> None:
@@ -178,11 +218,56 @@ def judge(ctx: Any, node_input: Any = None) -> Event:
     return Event(route="revise", output=request)
 
 
-def finalize(ctx: Any, node_input: Any = None) -> Event:
-    """The chat answer: the best summary and a compact evaluation."""
+async def finalize(ctx: Any, node_input: Any = None) -> Event:
+    """The chat answer: the best summary and a compact evaluation; saved if the user asked."""
     text = render_answer(ctx.state.get(BEST_KEY) or {}, ctx.state.get(EVALUATIONS_KEY) or [],
                          ctx.state.get(STATUS_KEY), ctx.state.get(LANGUAGE_KEY))
-    return Event(content=types.Content(role="model", parts=[types.Part(text=text)]))
+    if ctx.state.get(SAVE_KEY):
+        text += "\n\n" + await save_best_summary(ctx)
+    return answer_event(ctx, text)
+
+
+async def save_summary(ctx: Any, node_input: Any = None) -> Event:
+    """A save command after a summary: save the previous best summary, no new round."""
+    best = ctx.state.get(BEST_KEY) or {}
+    if not best.get("summary"):
+        return answer_event(ctx, labels_for(ctx)["nothing_to_save"])
+    return answer_event(ctx, await save_best_summary(ctx))
+
+
+async def save_best_summary(ctx: Any) -> str:
+    """Save best summary + evaluation appendix via save_document; returns the chat line."""
+    labels = labels_for(ctx)
+    request = ctx.state.get(SAVE_KEY) or {}
+    document = build_document(ctx.state.get(BEST_KEY) or {}, ctx.state.get(EVALUATIONS_KEY) or [],
+                              ctx.state.get(STATUS_KEY), labels)
+    result = await save_document(
+        content=document,
+        filename=document_filename(ctx.state.get(FILE_NAME_KEY), labels["file_stem"]),
+        format=request.get("format", "md"),
+        scope=request.get("scope", "session"),
+        tool_context=ctx,  # ToolContext is an alias of Context (google/adk/tools/tool_context.py)
+    )
+    if result["status"] != "ok":
+        logger.warning("Summary not saved", message=result["message"])
+        return labels["save_failed"].format(message=result["message"])
+    line = labels["saved"].format(filename=display_filename(result["filename"]), version=result["version"])
+    return line + (labels["saved_user"] if result["filename"] != display_filename(result["filename"]) else "")
+
+
+def answer_event(ctx: Any, text: str) -> Event:
+    """Chat answer event; carries the artifact versions saved in this node.
+
+    FunctionNode copies only ``state_delta`` from ``ctx.actions`` into the returned event
+    (google/adk/workflow/_function_node.py ``_to_event``), so ``artifact_delta`` is added here.
+    """
+    event = Event(content=types.Content(role="model", parts=[types.Part(text=text)]))
+    event.actions.artifact_delta.update(ctx.actions.artifact_delta)
+    return event
+
+
+def labels_for(ctx: Any) -> dict:
+    return LABELS.get(ctx.state.get(LANGUAGE_KEY) or "", LABELS["de"])
 
 
 # ── Answer ───────────────────────────────────────────────────────────────
@@ -213,6 +298,38 @@ LABELS = {
            "criteria": {"faithfulness": "忠実性", "coverage": "網羅性", "conciseness": "簡潔性", "clarity": "明瞭性"},
            "history": "経過", "issues": "残る課題"},
 }
+
+# Saving (Lecture 4): document title and appendix, chat lines after saving.
+SAVE_LABELS = {
+    "de": {"document_title": "Zusammenfassung", "appendix": "Anhang: Bewertung", "score": "Gesamtnote",
+           "version": "Version", "file_stem": "zusammenfassung",
+           "saved": "💾 Gespeichert als **{filename}** (Version {version}) – siehe Tab „Artefakte“.",
+           "saved_user": " Auch in späteren Sessions verfügbar.",
+           "save_failed": "⚠️ Nicht gespeichert: {message}",
+           "nothing_to_save": "Es gibt noch keine Zusammenfassung zum Speichern. Füge zuerst einen Text ein "
+                              "oder lade eine Datei hoch."},
+    "en": {"document_title": "Summary", "appendix": "Appendix: Evaluation", "score": "Overall score",
+           "version": "Version", "file_stem": "summary",
+           "saved": "💾 Saved as **{filename}** (version {version}) – see the Artifacts tab.",
+           "saved_user": " Also available in later sessions.",
+           "save_failed": "⚠️ Not saved: {message}",
+           "nothing_to_save": "There is no summary to save yet. Paste a text or upload a file first."},
+    "fr": {"document_title": "Résumé", "appendix": "Annexe : évaluation", "score": "Note globale",
+           "version": "Version", "file_stem": "resume",
+           "saved": "💾 Enregistré sous **{filename}** (version {version}) – voir l’onglet Artefacts.",
+           "saved_user": " Disponible aussi dans les sessions suivantes.",
+           "save_failed": "⚠️ Non enregistré : {message}",
+           "nothing_to_save": "Il n’y a pas encore de résumé à enregistrer. Collez d’abord un texte ou "
+                              "téléversez un fichier."},
+    "ja": {"document_title": "要約", "appendix": "付録：評価", "score": "総合評価",
+           "version": "版", "file_stem": "summary",
+           "saved": "💾 **{filename}**（版 {version}）として保存しました。成果物タブをご覧ください。",
+           "saved_user": " 以降のセッションでも利用できます。",
+           "save_failed": "⚠️ 保存されませんでした: {message}",
+           "nothing_to_save": "保存できる要約がまだありません。先にテキストを貼り付けるか、ファイルをアップロードしてください。"},
+}
+for _code, _extra in SAVE_LABELS.items():
+    LABELS[_code].update(_extra)
 
 
 def render_answer(best: dict, evaluations: list[dict], status: str | None, language: str | None) -> str:
@@ -267,13 +384,15 @@ def build_review_workflow(
     summarizer = build_review_summarizer(summarizer_model)
     critique = build_critique_agent(critique_url, http_client)
     judge_node = FunctionNode(func=judge, name="judge")
+    prepare_node = FunctionNode(func=prepare, name="prepare")
     return Workflow(
         name=WORKFLOW_NAME,
         description="Summarizes a text, has it evaluated by an external critique agent (A2A) and "
                     "revises it up to two times; code decides the loop and the best version.",
         edges=[
-            (START, FunctionNode(func=prepare, name="prepare"), summarizer,
-             FunctionNode(func=record, name="record"), critique, judge_node),
+            (START, prepare_node),
+            (prepare_node, {"summarize": summarizer, "save": FunctionNode(func=save_summary, name="save_summary")}),
+            (summarizer, FunctionNode(func=record, name="record"), critique, judge_node),
             (judge_node, {"revise": summarizer, "done": FunctionNode(func=finalize, name="finalize")}),
         ],
     )

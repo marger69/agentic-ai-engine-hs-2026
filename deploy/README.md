@@ -210,7 +210,9 @@ Then open **http://localhost:8080** in your browser. The proxy adds your IAM tok
 |---|---|---|
 | `GOOGLE_CLOUD_PROJECT` | `PROJECT_ID` | GCP project ID; the placeholder is replaced at deploy time |
 | `GOOGLE_CLOUD_LOCATION` | `europe-west3` | Region for Gemini, RAG Engine, Sessions and Memory Bank |
-| `GOOGLE_CLOUD_STORAGE_BUCKET` | `agentic-ai-eng-bucket-ew3` | GCS bucket for artifacts; change it to your bucket |
+| `GOOGLE_CLOUD_STORAGE_BUCKET` | `agentic-ai-eng-bucket-ew3` | General GCS bucket; fallback for `ARTIFACT_BUCKET` |
+| `ARTIFACT_SERVICE` | `gcs` | ADK artifact service: `gcs` or `memory` (default without the variable) |
+| `ARTIFACT_BUCKET` | `PROJECT_ID-agent-artifacts` | Bucket for ADK artifacts, created by `scripts/setup_artifact_bucket.sh` |
 | `GOOGLE_GENAI_USE_ENTERPRISE` | `TRUE` | Call Gemini through Agent Platform (not the AI Studio API) |
 | `MEMORY_BANK_LOCATION` | `europe-west3` | Region for Agent Runtime (sessions + memory) |
 | `LOG_LEVEL` | `INFO` | Minimum log level |

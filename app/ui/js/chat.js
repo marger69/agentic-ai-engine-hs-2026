@@ -33,6 +33,15 @@ const memoryListEl    = document.getElementById("memory-list");
 const ragFileListEl   = document.getElementById("rag-file-list");
 const ragGcsInput     = document.getElementById("rag-gcs-input");
 
+// Session of the active agent (from agent_ready); document agents have a private
+// session that only this page knows, so the artifact API needs it.
+var currentSessionId = null;
+
+function artifactQuery() {
+  return "agent_id=" + encodeURIComponent(selectedAgentId) +
+    (currentSessionId ? "&session_id=" + encodeURIComponent(currentSessionId) : "");
+}
+
 // ── State ───────────────────────────────────────────────────
 let ws = null;
 let currentAgentBubble = null;
@@ -223,7 +232,7 @@ function switchSidebarTab(tab) {
 async function loadArtifacts() {
   if (!selectedAgentId) return;
   try {
-    var resp = await fetch("/api/v1/artifacts?agent_id=" + encodeURIComponent(selectedAgentId));
+    var resp = await fetch("/api/v1/artifacts?" + artifactQuery());
     var data = await resp.json();
     renderArtifactList(data.artifacts || []);
   } catch (e) {
@@ -241,8 +250,8 @@ function renderArtifactList(artifacts) {
   artifacts.forEach(function (name) {
     var item = document.createElement("a");
     item.className = "artifact-item";
-    item.href = "/api/v1/artifacts/download?agent_id=" + encodeURIComponent(selectedAgentId) + "&filename=" + encodeURIComponent(name);
-    item.download = name;
+    item.href = "/api/v1/artifacts/download?" + artifactQuery() + "&filename=" + encodeURIComponent(name);
+    item.download = name.replace(/^user:/, "");
     item.innerHTML =
       '<span class="artifact-icon">' + artifactIcon(name) + '</span>' +
       '<span class="artifact-name" title="' + escapeHtml(name) + '">' + escapeHtml(name) + '</span>' +
@@ -449,6 +458,8 @@ function handleServerMessage(data) {
   if (data.type === "agent_ready") {
     highlightAgent(data.agent_id);
     if (data.session_id) {
+      currentSessionId = data.session_id;
+      if (panelArtifacts.style.display !== "none") loadArtifacts();
       var shortId = data.session_id.slice(0, 8);
       I18n.bind(sessionIdEl, function () { return I18n.t("header.session", { id: shortId }); });
       sessionIdEl.title = data.session_id;

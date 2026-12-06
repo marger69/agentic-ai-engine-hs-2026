@@ -94,6 +94,11 @@ spec:
               value: europe-west3
             - name: GOOGLE_CLOUD_STORAGE_BUCKET
               value: agentic-ai-eng-bucket-ew3
+            # ADK artifacts (uploads, saved documents); bucket from scripts/setup_artifact_bucket.sh
+            - name: ARTIFACT_SERVICE
+              value: gcs
+            - name: ARTIFACT_BUCKET
+              value: PROJECT_ID-agent-artifacts
             - name: GOOGLE_GENAI_USE_ENTERPRISE
               value: "TRUE"
 

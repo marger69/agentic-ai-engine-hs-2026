@@ -13,9 +13,10 @@ Optional display fields understood by the chat UI:
   greeting  fixed greeting shown when the agent is selected (instead of asking the LLM)
 
 Optional server-side fields:
-  documents      True: the chat accepts one TXT/MD/PDF upload (text extracted, file not stored),
-                 the session is private and in memory (no Memory Bank, no artifact plugin)
-                 and its state is not written to the log.
+  documents      True: the chat accepts one TXT/MD/PDF upload. The model gets the extracted
+                 text; the original file is stored as session artifact (ARTIFACT_SERVICE:
+                 memory or GCS). The session is private and in memory (no Memory Bank unless
+                 has_memory, no artifact plugin) and its state is not written to the log.
   stream_authors only events of these authors reach the chat (a workflow hides the events of
                  its inner agents, e.g. intermediate summaries and the critique JSON).
 """
@@ -43,6 +44,7 @@ AGENT_REGISTRY: dict[str, dict] = {
         "description": "Fasst Texte und Dokumente zusammen.",
         "icon": "📄",
         "documents": True,
+        "has_artifacts": True,  # uploads and saved documents in the Artifacts tab
         "has_memory": True,  # Memory Bank: saves only on request ("Merk dir das")
     },
     "summary_review_agent": {
@@ -55,8 +57,13 @@ AGENT_REGISTRY: dict[str, dict] = {
         ),
         "icon": "🧐",
         "documents": True,
+        "has_artifacts": True,
         "stream_authors": [SUMMARY_REVIEW_WORKFLOW],
-        "greeting": "Füge einen Text ein oder lade eine TXT-, MD- oder PDF-Datei hoch.",
+        "greeting": (
+            "Füge einen Text ein oder lade eine TXT-, MD- oder PDF-Datei hoch. "
+            "Schreibe zur Datei „als PDF speichern“ (oder danach „Speichere das als PDF“), "
+            "um die Zusammenfassung mit Bewertung zu speichern."
+        ),
     },
     "weather_risk_agent": {
         "agent": weather_risk_agent,

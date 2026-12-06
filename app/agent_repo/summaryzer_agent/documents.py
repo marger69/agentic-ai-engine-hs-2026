@@ -1,12 +1,15 @@
-"""Validate and extract text from documents without storing uploaded files."""
+"""Validate an uploaded document and extract its text.
+
+Storing the original file is the caller's job (see ``extract_upload``).
+"""
 
 import base64
 import binascii
-from io import BytesIO
 from pathlib import PurePath
 
 import structlog
-from pypdf import PdfReader
+
+from app.context.artifacts.pdf_text import pdf_to_text
 
 logger = structlog.get_logger(__name__)
 
@@ -18,6 +21,12 @@ SUPPORTED_EXTENSIONS = {".txt", ".md", ".pdf"}
 
 def extract_document(raw_files: object) -> list[dict]:
     """Validate a single base64-encoded upload and return a text-only part."""
+    parts, _ = extract_upload(raw_files)
+    return parts
+
+
+def extract_upload(raw_files: object) -> tuple[list[dict], dict]:
+    """Like ``extract_document``, plus the original file ``{"name", "data"}`` for storage."""
     if not isinstance(raw_files, list) or len(raw_files) != 1:
         raise ValueError("Please upload exactly one TXT, MD, or PDF file.")
     file = raw_files[0]
@@ -44,28 +53,7 @@ def extract_document(raw_files: object) -> list[dict]:
         raise ValueError("The file is empty.")
 
     if extension == ".pdf":
-        if not data.startswith(b"%PDF-"):
-            raise ValueError("The file is not a valid PDF.")
-        try:
-            reader = PdfReader(BytesIO(data), strict=True)
-            if reader.is_encrypted:
-                raise ValueError("Password-protected PDFs are not supported.")
-            if len(reader.pages) > MAX_PDF_PAGES:
-                raise ValueError("PDFs may contain at most 50 pages.")
-            chunks = []
-            total = 0
-            for page in reader.pages:
-                chunk = page.extract_text()
-                total += len(chunk)
-                if total > MAX_TEXT_CHARS:
-                    raise ValueError("The document text exceeds 200,000 characters.")
-                chunks.append(chunk)
-            text = "\n".join(chunks)
-        except ValueError:
-            raise
-        except Exception:
-            logger.warning("PDF extraction failed", exc_info=True)
-            raise ValueError("Could not read the PDF. Check that it is valid and unencrypted.") from None
+        text = pdf_to_text(data, max_pages=MAX_PDF_PAGES, max_chars=MAX_TEXT_CHARS)
     else:
         try:
             text = data.decode("utf-8-sig")
@@ -77,4 +65,4 @@ def extract_document(raw_files: object) -> list[dict]:
         raise ValueError("The document text exceeds 200,000 characters.")
     if not text.strip():
         raise ValueError("No readable text found. Scanned PDFs require OCR and are not supported.")
-    return [{"name": name, "mime": "text/plain", "data": text.encode("utf-8")}]
+    return [{"name": name, "mime": "text/plain", "data": text.encode("utf-8")}], {"name": name, "data": data}

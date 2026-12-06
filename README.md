@@ -239,10 +239,15 @@ and `.md` files and text-based `.pdf` files, up to 2 MiB and 200,000 extracted
 characters; PDFs are limited to 50 pages. Scanned PDFs requiring OCR and
 password-protected PDFs are not supported.
 
-The document text is sent to the configured model for summarization. Uploads
-are not saved as artifacts, and this agent's conversation is kept only in the
+The document text is sent to the configured model for summarization. The
+uploaded file is stored as a session artifact (`ARTIFACT_SERVICE=memory` or
+`gcs`, see [docs/artifact_service.md](docs/artifact_service.md)) and listed in
+the **Artifacts** tab. The Summarizer saves a summary as Markdown or PDF only
+when you ask for it ("Speichere das als PDF für später") and can load saved
+documents in later sessions. This agent's conversation is kept only in the
 server's memory for the lifetime of the WebSocket connection, including on
-Cloud Run. Disconnecting or starting a new session discards the conversation.
+Cloud Run. Disconnecting or starting a new session discards the conversation,
+not the artifacts.
 
 ### Swiss weather MCP server
 

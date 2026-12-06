@@ -1,14 +1,14 @@
 """Agent listing API – v1."""
 
-import base64
-
 from fastapi import APIRouter, Query
+from google.adk.errors.input_validation_error import InputValidationError
 from fastapi.responses import Response
 from pydantic import BaseModel
 
 from app.agent_repo import list_agents
 from app import config
 from app.context.artifacts.artifact_service_handler import artifact_service_handler
+from app.context.artifacts.filenames import display_filename, sanitize_filename
 from app.context.memory.memory_bank_handler import memory_bank_handler
 from app.context.rag.rag_engine_handler import rag_engine_handler
 from app.handlers.session_handler import session_handler
@@ -22,18 +22,29 @@ async def get_agents() -> dict:
     return {"agents": list_agents(), "default": config.DEFAULT_AGENT_ID}
 
 
+def _artifact_session_id(agent_id: str, session_id: str | None) -> str | None:
+    """The chat's session: given by the UI (document agents have a private session per
+    connection that only the UI knows), otherwise the shared session of the agent."""
+    return session_id or session_handler._agent_session_mapping.get(agent_id)
+
+
 @agent_router.get("/artifacts")
-async def get_artifacts(agent_id: str = Query(..., description="Agent ID")) -> dict:
-    """Return all artifact filenames for the given agent's current session."""
-    app_name = f"{agent_id}_app"
-    session_id = session_handler._agent_session_mapping.get(agent_id)
+async def get_artifacts(
+    agent_id: str = Query(..., description="Agent ID"),
+    session_id: str | None = Query(None, description="Session ID of the chat"),
+) -> dict:
+    """Return the artifact filenames of the session plus the user-scoped (``user:``) ones."""
+    session_id = _artifact_session_id(agent_id, session_id)
     if not session_id:
         return {"artifacts": []}
-    keys = await artifact_service_handler.service.list_artifact_keys(
-        app_name=app_name,
-        user_id=config.USER_ID,
-        session_id=session_id,
-    )
+    try:
+        keys = await artifact_service_handler.service.list_artifact_keys(
+            app_name=f"{agent_id}_app",
+            user_id=config.USER_ID,
+            session_id=session_id,
+        )
+    except InputValidationError:
+        return {"artifacts": []}
     return {"artifacts": keys}
 
 
@@ -41,35 +52,41 @@ async def get_artifacts(agent_id: str = Query(..., description="Agent ID")) -> d
 async def download_artifact(
     agent_id: str = Query(..., description="Agent ID"),
     filename: str = Query(..., description="Artifact filename"),
+    session_id: str | None = Query(None, description="Session ID of the chat"),
+    version: int | None = Query(None, ge=0, description="Version; latest if omitted"),
 ) -> Response:
-    """Download a single artifact by filename."""
-    app_name = f"{agent_id}_app"
-    session_id = session_handler._agent_session_mapping.get(agent_id)
+    """Download a single artifact by filename (latest version unless *version* is given)."""
+    session_id = _artifact_session_id(agent_id, session_id)
     if not session_id:
         return Response(content="No session found", status_code=404)
 
-    part = await artifact_service_handler.service.load_artifact(
-        app_name=app_name,
-        user_id=config.USER_ID,
-        session_id=session_id,
-        filename=filename,
-    )
+    try:
+        part = await artifact_service_handler.service.load_artifact(
+            app_name=f"{agent_id}_app",
+            user_id=config.USER_ID,
+            session_id=session_id,
+            filename=filename,
+            version=version,
+        )
+    except InputValidationError:
+        return Response(content="Invalid artifact request", status_code=400)
     if part is None:
         return Response(content="Artifact not found", status_code=404)
 
     if part.text:
         data = part.text.encode("utf-8")
-        mime = "text/plain"
-    elif part.inline_data:
+        mime = "text/plain; charset=utf-8"
+    elif part.inline_data and part.inline_data.data is not None:
         data = part.inline_data.data
         mime = part.inline_data.mime_type or "application/octet-stream"
     else:
         return Response(content="Artifact has no content", status_code=404)
 
+    download_name = sanitize_filename(display_filename(filename))
     return Response(
         content=data,
         media_type=mime,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": f'attachment; filename="{download_name}"'},
     )
 
 

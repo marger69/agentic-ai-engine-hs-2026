@@ -40,6 +40,12 @@ GOOGLE_CLOUD_PROJECT: str = os.getenv("GOOGLE_CLOUD_PROJECT", "agentic-ai-eng-48
 GOOGLE_CLOUD_LOCATION: str = os.getenv("GOOGLE_CLOUD_LOCATION", "europe-west3")
 GOOGLE_CLOUD_STORAGE_BUCKET: str = os.getenv("GOOGLE_CLOUD_STORAGE_BUCKET", "agentic-ai-eng-bucket-ew3")
 
+# ADK artifact service: "memory" (default, no GCP needed, lost on restart) or "gcs".
+# The bucket comes only from the environment; GOOGLE_CLOUD_STORAGE_BUCKET is the fallback
+# for setups that kept artifacts in the general bucket.
+ARTIFACT_SERVICE: str = os.getenv("ARTIFACT_SERVICE", "memory").strip().lower()
+ARTIFACT_BUCKET: str | None = os.getenv("ARTIFACT_BUCKET") or os.getenv("GOOGLE_CLOUD_STORAGE_BUCKET")
+
 # Default agent to use when a connection starts
 DEFAULT_AGENT_ID: str = os.getenv("DEFAULT_AGENT_ID", "greeting_agent")
 

@@ -35,6 +35,7 @@ dependencies = [
     "opentelemetry-instrumentation-fastapi>=0.48b0",
     "opentelemetry-instrumentation-httpx>=0.48b0",
     "opentelemetry-instrumentation-requests>=0.48b0",
+    "markdown>=3.7,<4",
 ]
 
 # Local-only dependencies. `uv sync` installs the dev group by default, so the

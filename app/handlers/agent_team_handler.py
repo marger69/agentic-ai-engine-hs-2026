@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator
 
 import structlog
 
+from google.adk.apps.app import App
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai.types import Content, Part
@@ -42,16 +43,7 @@ class AgentTeamHandler:
 
             self.session_id = session.id
             self.agent_id = agent_id
-
-            runner_kwargs = dict(
-                app=agent_app,
-                session_service=session_handler.service,
-                artifact_service=artifact_service_handler.service,
-            )
-            if uses_memory(agent_id) and memory_bank_handler.service is not None:
-                runner_kwargs["memory_service"] = memory_bank_handler.service
-
-            self.runner = Runner(**runner_kwargs)
+            self.runner = self._build_runner(agent_app, session_handler, agent_id)
 
             logger.info(
                 "Created agent runner",
@@ -96,16 +88,41 @@ class AgentTeamHandler:
             agent_id=self.agent_id,
         )
         self.session_id = session.id
+        self.runner = self._build_runner(agent_app, session_handler, self.agent_id)
+        logger.info("Created new session", agent_id=self.agent_id, session_id=self.session_id)
+        return self.session_id
+
+    @staticmethod
+    def _build_runner(agent_app: App, session_handler: SessionHandler, agent_id: str) -> Runner:
+        """Runner with the shared artifact service (memory or GCS) and, if used, the Memory Bank."""
         runner_kwargs = dict(
             app=agent_app,
             session_service=session_handler.service,
             artifact_service=artifact_service_handler.service,
         )
-        if uses_memory(self.agent_id) and memory_bank_handler.service is not None:
+        if uses_memory(agent_id) and memory_bank_handler.service is not None:
             runner_kwargs["memory_service"] = memory_bank_handler.service
-        self.runner = Runner(**runner_kwargs)
-        logger.info("Created new session", agent_id=self.agent_id, session_id=self.session_id)
-        return self.session_id
+        return Runner(**runner_kwargs)
+
+    async def save_upload(self, upload: dict) -> tuple[str, int] | None:
+        """Store an uploaded file as artifact of the current session.
+
+        Returns ``(filename, version)``, or None if storing failed: the upload is still
+        summarized, the failure is only logged.
+        """
+        if not self.runner or not self.session_id:
+            raise RuntimeError("Agent team runner has not been created yet.")
+        try:
+            return await artifact_service_handler.save_upload(
+                app_name=self.runner.app_name,
+                user_id=config.USER_ID,
+                session_id=self.session_id,
+                name=upload["name"],
+                data=upload["data"],
+            )
+        except Exception:
+            logger.warning("Failed to save upload as artifact", agent_id=self.agent_id, exc_info=True)
+            return None
 
     @staticmethod
     def _build_user_content(

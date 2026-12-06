@@ -9,7 +9,7 @@ from fastapi import WebSocket, WebSocketDisconnect
 
 from app.agent_repo import handles_documents
 from app.config import DEFAULT_AGENT_ID
-from app.agent_repo.summaryzer_agent.documents import MAX_TEXT_CHARS, extract_document
+from app.agent_repo.summaryzer_agent.documents import MAX_TEXT_CHARS, extract_upload
 from app.handlers.agent_team_handler import AgentTeamHandler
 from app.handlers.session_handler import session_handler
 
@@ -163,10 +163,13 @@ class WebSocketConnectionHandler:
             try:
                 if len(user_message) > MAX_TEXT_CHARS:
                     raise ValueError("Text exceeds 200,000 characters.")
-                file_parts = await asyncio.to_thread(extract_document, raw_files) if raw_files else []
+                file_parts, upload = await asyncio.to_thread(extract_upload, raw_files) if raw_files else ([], None)
             except ValueError as e:
                 await ws.send_json({"type": "error", "author": "system", "content": str(e)})
                 return
+            if upload:
+                # Same artifact service as the runner: memory locally, GCS with ARTIFACT_SERVICE=gcs.
+                await handler.save_upload(upload)
             logger.info("Document agent message received", connection_id=connection_id,
                         agent_id=handler.agent_id, file_count=len(file_parts))
             user_message = with_language_hint(user_message, data.get("ui_language"))
