@@ -1289,6 +1289,83 @@ question and coordinates stored on the server, chip in the user bubble).
   Coordinates live only in the page until the message is sent.
 - The simulated source knows only the simulated places.
 
+### Wissensbasis: Warum OKF statt Vertex AI RAG Engine — IMPLEMENTED
+
+**Entscheidung.** Die Team-Wissensbasis liegt als Bundle im
+[Open Knowledge Format v0.3](docs/okf_overview.md) in [`knowledge/`](knowledge/). Sie enthält
+Richtlinien pro Dokumenttyp, Qualitätskriterien, Glossar und Ausgabeformate. Das Paket
+[`okf/`](okf/) lädt und validiert sie, [`OkfToolset`](app/context/knowledge/okf_toolset.py)
+gibt sie mit vier Tools an die Agents (`okf_overview`, `okf_search`, `okf_read`,
+`okf_related`). Wir verwenden die Vertex AI RAG Engine dafür nicht, ebenso wenig Embeddings
+oder eine Vektordatenbank.
+
+**Kontext.** Die Wissensbasis umfasst 19 Dokumente mit 150–600 Wörtern, zusammen rund 34'000
+Zeichen. Menschen schreiben und prüfen sie, und sie ändern sich selten. Die Agents sollen damit
+keine Fragen über grosse fremde Bestände beantworten. Sie sollen **Regeln befolgen und die
+Quelle nennen**: Der Summarizer bestimmt den Dokumenttyp, liest die passende Richtlinie und das
+Format und zitiert die `doc_id`. Die Fachwörter sind eindeutig (Paper, Protokoll, Faithfulness),
+und ein Dokument passt als Ganzes in den Kontext. Deshalb reicht eine Stichwortsuche, und
+Chunking ist unnötig.
+
+| Kriterium | OKF (dieses Repo) | Vertex AI RAG Engine |
+|---|---|---|
+| **Kosten** | Keine zusätzlichen; nur die LLM-Tokens der Tool-Aufrufe | Im Spanner-Modus (Standard) eine eigene Spanner-Instanz: Tier *Basic* (Standard) mit 100 Processing Units, Tier *Scaled* mit 1–10 Nodes, beide Enterprise Edition mit Backup. Erst Tier *Unprovisioned* „stops the billing" und löscht dabei die Daten. Dazu kommen Embedding-Modell und optional LLM-Parser und Reranker. Preise: siehe Links unten |
+| **Infrastruktur** | Markdown-Dateien im Repo und im Image; nichts zu provisionieren | Korpus pro Region, `RagEngineConfig` für das Projekt, Spanner-Instanz oder Vector Search, IAM |
+| **Nachvollziehbarkeit** | Jede Antwort nennt `doc_id`, Pfad und Version; die Rangfolge ist deterministisch, Treffer lassen sich in der Datei nachlesen | Chunks mit Ähnlichkeitswert; warum ein Chunk gewinnt, lässt sich kaum erklären |
+| **Pflege, Versionierung** | Git (Diff, Review, PR), `log.md`, `generated`/`verified`/`status`, Validator `python -m okf.validate` | Nach jeder Änderung neu importieren; Versionierung und Review ausserhalb des Korpus |
+| **Portabilität** | Offener Standard (Markdown + YAML), läuft offline und mit jedem Agent-Framework | An Google Cloud und eine Region gebunden; der *Serverless*-Modus ist Preview und nur in `us-central1` verfügbar, dieses Projekt läuft in `europe-west3`/`-west6` |
+| **Retrieval-Qualität** | Stichwortsuche mit IDF, Feldgewichten, Teilwörtern und leichtem Stemming: stark bei klaren Fachwörtern, schwach bei Synonymen und Umschreibungen | Semantische Suche findet Umschreibungen und skaliert auf grosse Korpora; Chunking kann Zusammenhänge zerschneiden |
+| **ADK-Aufwand** | Eigener `BaseToolset` (rund 1'200 Zeilen inklusive Loader und Validator), 81 Unit-Tests ohne Cloud | Fertiges Tool `VertexAiRagRetrieval` (`google.adk.tools.retrieval`); Aufwand bei Korpus, Import und Kostenkontrolle |
+
+Quellen (Google Cloud, Stand Dezember 2026):
+[RAG Engine billing](https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/rag-engine/rag-engine-billing) ·
+[Deployment modes](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/rag-engine/deployment-modes) ·
+[Spanner mode (Tiers)](https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/rag-engine/spanner-mode) ·
+[Serverless mode](https://docs.cloud.google.com/gemini-enterprise-agent-platform/build/rag-engine/serverless-mode) ·
+[Spanner pricing](https://docs.cloud.google.com/spanner/pricing) ·
+[Agent Platform pricing](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing).
+Diese Seiten nennen selbst keine Preise, sie verweisen auf die Preisseiten. Dass die
+Spanner-Instanz auch ohne Abfragen läuft und kostet, steht nicht wörtlich dort. Es folgt aus
+der „fixed configuration" des Tiers Basic und daraus, dass erst *Unprovisioned* das Billing
+stoppt.
+
+> **Achtung:** Der bestehende [`rag_engine_handler.py`](app/context/rag/rag_engine_handler.py)
+> legt beim ersten Aufruf von `/api/v1/rag/*` ein Korpus an. Ohne gewählten Modus gilt der
+> Spanner-Modus, also eine laufende Spanner-Instanz. Wer das nur ausprobiert, sollte danach das
+> Tier *Unprovisioned* setzen. Das löscht die Daten der RAG Engine endgültig.
+
+**Was wir aufgeben.** Die Suche versteht keine Umschreibungen. „Qualitätskriterien" findet nur
+ein Kriterium, weil die Dokumente „Kriterium" schreiben. Das Modell kann das ausgleichen: mit
+`doc_type="Criterion"` ohne Suchwort oder mit `okf_overview`. Die Rangfolge hängt von Tags und
+Beschreibungen ab, die gepflegt werden müssen. Jede Änderung braucht einen Neustart der App, weil
+der Index einmal pro Prozess geladen wird.
+
+**Wann wechseln.**
+- Der Korpus wächst über einige hundert Dokumente, oder einzelne Dokumente passen nicht mehr als
+  Ganzes in den Kontext.
+- Das Log zeigt oft `okf_search … hits=0` oder falsche Richtlinien, obwohl die Tags gepflegt
+  sind, typischerweise bei Synonymen oder mehreren Sprachen.
+- Unstrukturierte Fremdquellen (Handbücher als PDF, Wikis) kommen dazu, die niemand im
+  OKF-Format pflegen will.
+
+Dann bleibt `knowledge/` die gepflegte Quelle und wird als Import für ein RAG-Korpus genutzt.
+Wegen der Kosten wählt man den Modus bewusst; *Serverless* setzt `us-central1` voraus.
+
+**Neues Dokument hinzufügen.**
+1. Datei im passenden Ordner anlegen, z. B. `knowledge/guidelines/press-release.md`. Die
+   Frontmatter übernimmst du aus einer bestehenden Datei: `type`, `title`, `description`,
+   `tags`, `status: draft`, `generated` und `x-aae-relations`. Jedes Ziel einer Relation auch
+   im Text verlinken.
+2. Eintrag in `index.md` des Ordners (`* [Titel](datei.md) - Beschreibung`) und in
+   `knowledge/log.md` (neueste zuerst).
+3. `python -m okf.validate --strict` muss `Result: OK` melden; danach `python -m pytest -q tests/test_okf_*.py`.
+   Die Tests zählen Dokumente pro Typ; nach einem neuen Dokument diese Zahlen anpassen.
+4. Nach fachlicher Prüfung `verified: [{by: "human:<name>", at: "<datum>"}]` ergänzen und
+   `status: stable` setzen; App neu starten.
+
+Details: Konventionen in [`knowledge/README.md`](knowledge/README.md), Testszenarien in
+[`docs/okf_ui_scenarios.md`](docs/okf_ui_scenarios.md).
+
 ## 7. Working with Claude Code
 
 ### 7.1 Chat with Claude Code

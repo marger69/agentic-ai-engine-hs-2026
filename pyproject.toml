@@ -36,6 +36,8 @@ dependencies = [
     "opentelemetry-instrumentation-httpx>=0.48b0",
     "opentelemetry-instrumentation-requests>=0.48b0",
     "markdown>=3.7,<4",
+    # YAML 1.2 frontmatter of the OKF knowledge base (knowledge/); PyYAML only speaks YAML 1.1.
+    "ruamel.yaml>=0.18,<0.20",
 ]
 
 # Local-only dependencies. `uv sync` installs the dev group by default, so the

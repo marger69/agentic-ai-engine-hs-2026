@@ -11,8 +11,12 @@ CODE CONTROLS THE LOOP. THE LLMs ONLY SUMMARIZE AND EVALUATE.
   text), user instructions and UI language; resets the review state; returns the round-1
   request, which ADK passes to the summarizer as its node input.
 * ``review_summarizer`` (LlmAgent, ``include_contents="none"``): sees only the request of the
-  current round, not the chat history.
-* ``record`` (FunctionNode): stores the summary of this round in the state.
+  current round, not the chat history. Its only tools are okf_search and okf_read (team
+  knowledge base, Lecture 4 "Add RAG or OKF"): in round 1 the LLM picks and reads the guideline
+  for the document type.
+* ``record`` (FunctionNode): stores the summary of this round in the state; after round 1 also
+  the knowledge-base documents the summarizer read (from the okf_read responses). Revision
+  rounds get them in the request, so they need no tool calls; ``finalize`` names them.
 * ``critique_agent`` (``RemoteA2aAgent``): sends original + summary to the external agent.
 * ``judge`` (FunctionNode): validates the evaluation, keeps the best version and decides the
   route. accept → done; revise → next round with the suggestions, until MAX_REVISIONS;
@@ -25,7 +29,11 @@ CODE CONTROLS THE LOOP. THE LLMs ONLY SUMMARIZE AND EVALUATE.
 
 Session state (all keys ``review_*``): original, instructions, language, round, summary,
 evaluations (score per round), best (round, summary, score), status, feedback, save (format and
-scope of a save request), file_name (name of the uploaded file).
+scope of a save request), file_name (name of the uploaded file), guidelines (knowledge-base
+documents read in round 1: doc_id, title, version, content).
+
+The guideline is named in the evaluation block, never in the summary: the critique agent would
+judge a source line that is not in the original as unsupported content.
 
 The critique agent never gets artifact access: it receives original and summary over A2A only.
 """
@@ -59,6 +67,7 @@ from app.agent_repo.summary_review_agent.critique import (
 )
 from app.context.artifacts.document_tools import save_document
 from app.context.artifacts.filenames import display_filename
+from app.context.knowledge import OkfToolset
 
 logger = structlog.get_logger(__name__)
 
@@ -77,6 +86,10 @@ INSTRUCTIONS_KEY = "review_instructions"
 LANGUAGE_KEY = "review_language"
 SAVE_KEY = "review_save"
 FILE_NAME_KEY = "review_file_name"
+GUIDELINES_KEY = "review_guidelines"
+
+# The summarizer only looks things up; overview and related are for the chat agent.
+KNOWLEDGE_TOOLS = ["okf_search", "okf_read"]
 
 ACCEPTED, MAX_REACHED, NOT_EVALUATED = "accepted", "max_revisions", "not_evaluated"
 
@@ -174,13 +187,36 @@ def prepare(ctx: Any, node_input: Any = None) -> Event:
     ctx.state[BEST_KEY] = None
     ctx.state[STATUS_KEY] = None
     ctx.state[FEEDBACK_KEY] = None
+    ctx.state[GUIDELINES_KEY] = None  # None: not looked up yet; []: looked up, none applies
     return Event(route="summarize", output=prompt.first_request(original, instructions, language))
 
 
 def record(ctx: Any, node_input: Any = None) -> None:
-    """Store the summary of this round."""
+    """Store the summary of this round (and after round 1 the knowledge-base documents read)."""
     ctx.state[SUMMARY_KEY] = str(node_input or "").strip()
     ctx.state[ROUND_KEY] = int(ctx.state.get(ROUND_KEY) or 0) + 1
+    if ctx.state.get(GUIDELINES_KEY) is None:
+        ctx.state[GUIDELINES_KEY] = knowledge_reads(ctx)
+
+
+def knowledge_reads(ctx: Any) -> list[dict]:
+    """Documents the summarizer read with okf_read in this invocation, in reading order."""
+    reads: dict[str, dict] = {}
+    for event in ctx.session.events:
+        if event.author != SUMMARIZER_NAME or event.invocation_id != ctx.invocation_id:
+            continue
+        for response in event.get_function_responses():
+            result = response.response or {}
+            if response.name == "okf_read" and result.get("status") == "ok" and result.get("doc_id"):
+                reads.setdefault(result["doc_id"], {
+                    "doc_id": result["doc_id"],
+                    "title": result.get("title", ""),
+                    "version": (result.get("source") or {}).get("version", ""),
+                    "content": result.get("content", ""),
+                })
+    if reads:
+        logger.info("Knowledge base used", doc_ids=list(reads))
+    return list(reads.values())
 
 
 def judge(ctx: Any, node_input: Any = None) -> Event:
@@ -214,6 +250,7 @@ def judge(ctx: Any, node_input: Any = None) -> Event:
     request = prompt.revision_request(
         ctx.state.get(ORIGINAL_KEY, ""), ctx.state.get(INSTRUCTIONS_KEY, ""), ctx.state.get(LANGUAGE_KEY),
         summary, result.overall_score, result.issues, result.suggestions,
+        ctx.state.get(GUIDELINES_KEY) or [],
     )
     return Event(route="revise", output=request)
 
@@ -221,7 +258,8 @@ def judge(ctx: Any, node_input: Any = None) -> Event:
 async def finalize(ctx: Any, node_input: Any = None) -> Event:
     """The chat answer: the best summary and a compact evaluation; saved if the user asked."""
     text = render_answer(ctx.state.get(BEST_KEY) or {}, ctx.state.get(EVALUATIONS_KEY) or [],
-                         ctx.state.get(STATUS_KEY), ctx.state.get(LANGUAGE_KEY))
+                         ctx.state.get(STATUS_KEY), ctx.state.get(LANGUAGE_KEY),
+                         ctx.state.get(GUIDELINES_KEY))
     if ctx.state.get(SAVE_KEY):
         text += "\n\n" + await save_best_summary(ctx)
     return answer_event(ctx, text)
@@ -278,25 +316,25 @@ LABELS = {
            "not_evaluated": "nicht evaluiert", "unreachable": "der Critique-Agent war nicht erreichbar",
            "partial": "weitere Überarbeitung nicht evaluiert, gezeigt wird die beste bewertete Version",
            "criteria": {"faithfulness": "Treue", "coverage": "Abdeckung", "conciseness": "Prägnanz", "clarity": "Klarheit"},
-           "history": "Verlauf", "issues": "Offene Punkte"},
+           "history": "Verlauf", "issues": "Offene Punkte", "knowledge": "Wissensbasis"},
     "en": {"title": "Evaluation", "by": "critique agent via A2A", "accept": "accepted",
            "best": "not accepted – best of {n} versions", "round": "version {r} of {n}",
            "not_evaluated": "not evaluated", "unreachable": "the critique agent was not reachable",
            "partial": "further revision not evaluated, showing the best evaluated version",
            "criteria": {"faithfulness": "Faithfulness", "coverage": "Coverage", "conciseness": "Conciseness", "clarity": "Clarity"},
-           "history": "History", "issues": "Open points"},
+           "history": "History", "issues": "Open points", "knowledge": "Knowledge base"},
     "fr": {"title": "Évaluation", "by": "agent critique via A2A", "accept": "acceptée",
            "best": "non acceptée – meilleure de {n} versions", "round": "version {r} sur {n}",
            "not_evaluated": "non évaluée", "unreachable": "l’agent critique n’était pas joignable",
            "partial": "révision suivante non évaluée, la meilleure version évaluée est affichée",
            "criteria": {"faithfulness": "Fidélité", "coverage": "Couverture", "conciseness": "Concision", "clarity": "Clarté"},
-           "history": "Historique", "issues": "Points ouverts"},
+           "history": "Historique", "issues": "Points ouverts", "knowledge": "Base de connaissances"},
     "ja": {"title": "評価", "by": "A2A 経由の批評エージェント", "accept": "承認",
            "best": "未承認 – {n} 版のうち最良", "round": "{n} 版中 {r} 版目",
            "not_evaluated": "未評価", "unreachable": "批評エージェントに接続できませんでした",
            "partial": "以降の改訂は未評価のため、評価済みの最良版を表示しています",
            "criteria": {"faithfulness": "忠実性", "coverage": "網羅性", "conciseness": "簡潔性", "clarity": "明瞭性"},
-           "history": "経過", "issues": "残る課題"},
+           "history": "経過", "issues": "残る課題", "knowledge": "ナレッジベース"},
 }
 
 # Saving (Lecture 4): document title and appendix, chat lines after saving.
@@ -332,13 +370,23 @@ for _code, _extra in SAVE_LABELS.items():
     LABELS[_code].update(_extra)
 
 
-def render_answer(best: dict, evaluations: list[dict], status: str | None, language: str | None) -> str:
-    """Markdown: summary, then one compact evaluation block."""
+def knowledge_line(guidelines: list[dict] | None, labels: dict) -> str:
+    """'Wissensbasis: guidelines/x (2026-12-06 draft)', or '' if none was used."""
+    if not guidelines:
+        return ""
+    return f"{labels['knowledge']}: " + ", ".join(f"{g['doc_id']} ({g['version']})" for g in guidelines)
+
+
+def render_answer(best: dict, evaluations: list[dict], status: str | None, language: str | None,
+                  guidelines: list[dict] | None = None) -> str:
+    """Markdown: summary, then one compact evaluation block (with the guidelines used)."""
     labels = LABELS.get(language or "", LABELS["de"])
     summary = best.get("summary") or ""
     evaluation = best.get("evaluation")
+    knowledge = knowledge_line(guidelines, labels)
     if evaluation is None:
-        return f"{summary}\n\n---\n**{labels['title']}:** ⚠️ {labels['not_evaluated']} – {labels['unreachable']}."
+        text = f"{summary}\n\n---\n**{labels['title']}:** ⚠️ {labels['not_evaluated']} – {labels['unreachable']}."
+        return f"{text}\n{knowledge}" if knowledge else text
 
     rounds = len(evaluations)
     if status == ACCEPTED:
@@ -358,6 +406,8 @@ def render_answer(best: dict, evaluations: list[dict], status: str | None, langu
         lines.append(f"{labels['history']}: " + " → ".join(f"{e['overall_score']}/10" for e in evaluations))
     if status != ACCEPTED and best.get("issues"):
         lines.append(f"{labels['issues']}: " + "; ".join(best["issues"][:2]))
+    if knowledge:
+        lines.append(knowledge)
     return "\n".join(lines)
 
 
@@ -365,13 +415,14 @@ def render_answer(best: dict, evaluations: list[dict], status: str | None, langu
 
 
 def build_review_summarizer(model: Any = None) -> LlmAgent:
-    """The summarizer node: no tools, only the request of the current round."""
+    """The summarizer node: only the request of the current round; tools okf_search and okf_read."""
     return LlmAgent(
         name=SUMMARIZER_NAME,
         model=model or config.DEFAULT_LLM_MODEL,
         description="Summarizes an original text and revises the summary with reviewer feedback.",
         instruction=prompt.REVIEW_SUMMARIZER_INSTRUCTION,
         include_contents="none",
+        tools=[OkfToolset(tool_filter=KNOWLEDGE_TOOLS)],
     )
 
 

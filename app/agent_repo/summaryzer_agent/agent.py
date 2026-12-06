@@ -17,6 +17,7 @@ from mcp import StdioServerParameters
 
 from app import config
 from app.context.artifacts.document_tools import list_documents, load_document, save_document
+from app.context.knowledge import OkfToolset
 from app.agent_repo.summaryzer_agent.prompt import SUMMARYZER_INSTRUCTION
 from app.agent_repo.summaryzer_agent.tools import (
     autosave_session_to_memory,
@@ -99,5 +100,8 @@ summaryzer_agent = LlmAgent(
         save_document,
         list_documents,
         load_document,
+        # Lecture 4, "Add RAG or OKF": team knowledge base in knowledge/ (OKF v0.3). The entry
+        # agent gets the full toolset: overview, search, read and related.
+        OkfToolset(),
     ],
 )

@@ -115,8 +115,10 @@ def test_upload_with_save_request_saves_best_summary_with_evaluation_appendix_as
     assert "Bern: 40 mm Regen, Aare +30 cm." in text
     assert "Anhang: Bewertung" in text
     assert "9/10" in text and "akzeptiert" in text and "6/10 → 9/10" in text
-    # The summarizer got the instructions, but no tool: saving is code, not an LLM decision.
-    assert not result["summarizer"].requests[0].config.tools
+    # The summarizer got the instructions, but no artifact tool: saving is code, not an LLM
+    # decision. Its only tools look up the team knowledge base (Lecture 4, OKF).
+    tools = [f.name for tool in result["summarizer"].requests[0].config.tools for f in tool.function_declarations]
+    assert tools == ["okf_search", "okf_read"]
     # artifact_delta reaches the event (FunctionNode drops it without answer_event).
     deltas = [e.actions.artifact_delta for e in result["events"][0] if e.actions.artifact_delta]
     assert deltas == [{"zusammenfassung-bericht.pdf": 0}]
@@ -218,4 +220,5 @@ def test_agent_tools_and_no_artifact_access_for_the_critique_agent():
     workflow = review.build_review_workflow(summarizer_model=FakeLlm(answers=["x"], requests=[]))
     nodes = {e.to_node.name: e.to_node for e in workflow.graph.edges}
     assert isinstance(nodes["critique_agent"], RemoteA2aAgent)  # only A2A text, no tools, no bucket
-    assert not nodes["review_summarizer"].tools
+    summarizer_tools = asyncio.run(nodes["review_summarizer"].canonical_tools())
+    assert [tool.name for tool in summarizer_tools] == ["okf_search", "okf_read"]  # no artifact access

@@ -1,0 +1,25 @@
+Protokoll Projektsitzung „Neues Kundenportal“
+Datum: 3. Dezember 2026, 14:00–15:10, Sitzungszimmer 2
+Anwesend: A. Keller (Projektleitung), M. Huber (IT), S. Frei (Marketing), L. Brunner (Support)
+Entschuldigt: T. Meier (Finanzen)
+
+Traktandum 1: Terminplan
+M. Huber berichtet, dass die Schnittstelle zum Rechnungssystem drei Wochen später fertig wird
+als geplant. Nach kurzer Diskussion beschliesst die Runde, den Go-Live vom 15. Februar auf den
+15. März 2027 zu verschieben. A. Keller informiert den Lenkungsausschuss bis 10. Dezember.
+
+Traktandum 2: Budget
+Das Budget bleibt unverändert. Der Mehraufwand durch die Verschiebung wird intern aufgefangen.
+T. Meier soll dies schriftlich bestätigen; L. Brunner fragt nach.
+
+Traktandum 3: Schulung Support
+L. Brunner schlägt zwei Schulungstermine im Februar vor. Die Termine werden genehmigt.
+L. Brunner verschickt die Einladungen bis 20. Dezember.
+
+Traktandum 4: Reporting-Modul
+S. Frei möchte das Reporting-Modul in der ersten Version. M. Huber hält das zeitlich für
+riskant. Keine Entscheidung; das Thema wird an der nächsten Sitzung wieder aufgenommen.
+
+Nächste Sitzung: 17. Dezember 2026, 14:00
+
+(Selbst verfasster Beispieltext für die Tests der Wissensbasis.)

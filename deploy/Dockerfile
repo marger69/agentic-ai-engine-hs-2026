@@ -30,6 +30,10 @@ RUN /usr/local/bin/python -m pip install --no-cache-dir uv \
 # Copy application source
 COPY agentic_ai_main.py ./
 COPY app/ ./app/
+# OKF knowledge base: the loader package and the Markdown bundle it reads (OKF_ROOT unset
+# means /app/knowledge, next to the okf package).
+COPY okf/ ./okf/
+COPY knowledge/ ./knowledge/
 
 # Expose the port Cloud Run will route traffic to
 EXPOSE 8080

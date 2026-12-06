@@ -35,6 +35,8 @@ htmlcov/
 docs/
 references/
 chap-*/
+# ...but the OKF knowledge base is runtime data, not documentation (last match wins).
+!knowledge/
 
 # Build artifacts
 dist/

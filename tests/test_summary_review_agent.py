@@ -73,11 +73,15 @@ class RequireApiKey:
 
 
 async def run_review(text: str, summaries: list[str], critiques: list[str], *, files: list[tuple[str, str]] = (),
-                     api_key: str = API_KEY, reachable: bool = True) -> dict:
-    """Run the workflow once against an in-process A2A critique server; returns everything to check."""
+                     api_key: str = API_KEY, reachable: bool = True, summarizer: BaseLlm | None = None) -> dict:
+    """Run the workflow once against an in-process A2A critique server; returns everything to check.
+
+    summarizer: a custom fake model (e.g. one that calls tools); default answers from summaries.
+    """
     from google.adk.a2a.utils.agent_to_a2a import to_a2a
 
-    summarizer, critic = FakeLlm(answers=summaries, requests=[]), FakeLlm(answers=critiques, requests=[])
+    summarizer = summarizer or FakeLlm(answers=summaries, requests=[])
+    critic = FakeLlm(answers=critiques, requests=[])
     server = to_a2a(LlmAgent(name="critique_agent", model=critic, instruction="Judge."), host="127.0.0.1", port=7860)
     transport = httpx.ASGITransport(app=RequireApiKey(server)) if reachable else None
     url = CRITIQUE_URL if reachable else "http://127.0.0.1:9"  # port 9: connection refused
@@ -121,7 +125,7 @@ def test_critique_gets_exactly_original_and_summary_with_api_key():
     assert len(result["critic"].requests[0].contents) == 1
 
 
-def test_summarizer_sees_only_the_round_request_and_has_no_tools():
+def test_summarizer_sees_only_the_round_request_and_only_knowledge_tools():
     result = asyncio.run(run_review(f"{ORIGINAL}\n\n{GERMAN_HINT}", ["S1"], [evaluation(8, 9, "accept")]))
     request = result["summarizer"].requests[0]
 
@@ -129,7 +133,8 @@ def test_summarizer_sees_only_the_round_request_and_has_no_tools():
     assert "<ORIGINAL>\n" + ORIGINAL in result["summarizer"].texts(0)
     assert "Write the summary in German." in result["summarizer"].texts(0)
     assert GERMAN_HINT not in result["summarizer"].texts(0)
-    assert not request.config.tools
+    # Lecture 4 (OKF): only the two look-up tools of the team knowledge base.
+    assert [f.name for tool in request.config.tools for f in tool.function_declarations] == ["okf_search", "okf_read"]
 
 
 def test_revise_loop_feeds_suggestions_back_and_the_best_version_wins():

@@ -1,0 +1,37 @@
+Kurze Pausen und Konzentration bei Bildschirmarbeit: eine Feldstudie
+
+Abstract
+Wir untersuchten, ob kurze, geplante Pausen die Konzentration bei Bildschirmarbeit verbessern.
+In einer vierwöchigen Feldstudie mit 64 Büroangestellten zeigte die Gruppe mit fünfminütigen
+Pausen pro Stunde in einem Aufmerksamkeitstest 12 % weniger Fehler als die Kontrollgruppe.
+
+1 Einleitung
+Bildschirmarbeit über mehrere Stunden gilt als ermüdend. Frühere Laborstudien deuten darauf hin,
+dass kurze Unterbrechungen die Aufmerksamkeit stabilisieren. Feldstudien im Büroalltag sind
+jedoch selten. Unsere Forschungsfrage lautet: Verringern geplante Kurzpausen von fünf Minuten
+pro Stunde die Fehlerquote in einem standardisierten Aufmerksamkeitstest?
+
+2 Methode
+64 freiwillige Büroangestellte aus drei Unternehmen wurden zufällig zwei Gruppen zugeteilt.
+Die Pausengruppe (n = 32) erhielt stündlich eine Erinnerung für eine fünfminütige Pause ohne
+Bildschirm. Die Kontrollgruppe (n = 32) arbeitete wie gewohnt. Zu Beginn und am Ende der vier
+Wochen absolvierten alle Teilnehmenden jeweils nachmittags einen zehnminütigen
+Aufmerksamkeitstest am Computer. Gemessen wurde die Zahl der Fehler.
+
+3 Ergebnisse
+Zu Beginn unterschieden sich die Gruppen nicht. Nach vier Wochen machte die Pausengruppe im
+Mittel 12 % weniger Fehler als die Kontrollgruppe. Der Unterschied war statistisch signifikant
+(p = 0,03). Die selbst eingeschätzte Müdigkeit sank in der Pausengruppe leicht, dieser Effekt
+war jedoch nicht signifikant. Die tägliche Arbeitsleistung wurde nicht gemessen.
+
+4 Diskussion und Grenzen
+Die Ergebnisse stützen die Annahme, dass Kurzpausen die Konzentration im Büroalltag verbessern.
+Einschränkend ist die kleine Stichprobe aus nur drei Unternehmen. Die Teilnahme war freiwillig,
+was motivierte Personen bevorzugt haben könnte. Ob die Pausen eingehalten wurden, beruht auf
+Selbstauskunft. Langzeiteffekte über vier Wochen hinaus wurden nicht untersucht.
+
+5 Fazit
+Geplante Kurzpausen von fünf Minuten pro Stunde senkten die Fehlerquote in einem
+Aufmerksamkeitstest um 12 %. Grössere Studien mit objektiver Messung der Pausen sind nötig.
+
+(Selbst verfasster Beispieltext für die Tests der Wissensbasis; keine echte Studie.)

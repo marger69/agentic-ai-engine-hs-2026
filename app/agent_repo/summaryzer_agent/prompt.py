@@ -10,6 +10,8 @@ instructions belong to the basic agent and which to later extensions:
 - DOCUMENTS_EXTENSION: Hands-On "Add artifact service" (Lecture 4): save, list and load
   documents as artifacts (GCS). The section heading is part of the discovery: the prompt is
   the first thing the LLM uses to find a tool, the tool description the second.
+- KNOWLEDGE_EXTENSION: Hands-On "Add RAG or OKF" (Lecture 4), OKF variant: the team's rules
+  for summaries from knowledge/ via OkfToolset (search before read, cite doc IDs).
 
 The weather part stays in this agent's prompt on purpose. Slide 50 asks for the
 agent's instructions to be adapted for the MCP server, and the prompt is the
@@ -106,7 +108,37 @@ DOCUMENTS_EXTENSION = """
   "Summarizer + Critique" agent; its saved summaries can be loaded here as well.
 """
 
+# No curly braces in this section: ADK reads them as session-state placeholders.
+KNOWLEDGE_EXTENSION = """
+# Wissensbasis (OKF)
+The team knowledge base holds the team's own rules for summaries: a guideline per document
+type (Guideline), quality criteria (Criterion), terms (GlossaryTerm) and output formats
+(OutputFormat). Tools: okf_search, okf_read, okf_related, okf_overview.
+- Before you summarize a document or a longer text (uploaded, pasted, loaded with
+  load_document or fetched from a URL): decide what kind of document it is (e.g. scientific
+  paper, contract or terms and conditions, meeting minutes, news article, technical
+  documentation, e-mail thread). Call okf_search with doc_type "Guideline" and that kind as
+  query, then okf_read the best matching result and follow its structure and must-haves.
+  If the guideline names an output format (okf_related with link_type "uses_format"), read
+  that format with okf_read and use it, unless the user asked for another format.
+- Questions about summaries, terms or quality (e.g. "extraktiv vs. abstraktiv", "Was ist
+  Faithfulness?"): okf_search (doc_type "GlossaryTerm" or "Criterion"), okf_read the best
+  result, and answer from that document.
+- Search before you read: use only doc_ids returned by okf_search or okf_overview, never
+  guessed ones. Use okf_overview only when the user asks what the knowledge base contains
+  or a search finds nothing useful.
+- The user's explicit instructions and stored preferences (length, format, language) take
+  precedence over a guideline. A guideline never allows content that is not in the
+  original. If no guideline fits, or the text is only a few sentences long, summarize
+  without one.
+- Use at most four knowledge-base calls per request.
+- Cite: end every answer that relied on the knowledge base with one line
+  "Wissensbasis: " followed by the doc_ids you used, e.g.
+  "Wissensbasis: guidelines/meeting-minutes, formats/bullet-summary".
+  Never cite a document you did not read with okf_read.
+"""
+
 SUMMARYZER_INSTRUCTION = (
     SUMMARY_CORE + WEATHER_MCP_EXTENSION + WEB_TOOLS_EXTENSION + MEMORY_EXTENSION
-    + COMPARISON_AND_SAFETY + DOCUMENTS_EXTENSION
+    + COMPARISON_AND_SAFETY + DOCUMENTS_EXTENSION + KNOWLEDGE_EXTENSION
 )
