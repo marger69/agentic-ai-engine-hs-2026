@@ -82,7 +82,27 @@ curl http://localhost:7860/.well-known/agent-card.json
 $env:CRITIQUE_API_KEY = "<same key>"; .venv\Scripts\python.exe test_client.py   # 1 LLM call
 ```
 
-## Deploy to a Hugging Face Docker Space
+## Why not Hugging Face
+
+The critique agent runs **locally in Docker** (`http://localhost:7860`), not on Hugging Face.
+
+Hugging Face was the original target, but since summer 2026 a Docker Space
+on the `cpu-basic` hardware can no longer be run for free on this account. The Space
+`markusgerber/critique-agent` exists and the code is pushed, but it stays `PAUSED`. A restart
+fails with:
+
+```
+Quota exceeded for flavor cpu-basic (requested=1): current=0, limit=0
+```
+
+So the free quota for this account is zero. Running the Space would need paid hardware, and
+that is **deliberately not done** in this project. Docker locally gives the same image, the
+same A2A contract and the same `X-API-Key` protection at no cost. The only difference is that
+the agent is reachable from this machine only, which is all the main project needs.
+
+The deployment steps below are kept for reference, for anyone who wants to pay for a Space.
+
+## Deploy to a Hugging Face Docker Space (not used, paid)
 
 The Space must be **public**: a private Space is only reachable with a Hugging Face token,
 which an A2A client would have to send in addition. The agent itself stays protected by `X-API-Key`.
@@ -133,8 +153,8 @@ End-to-end test (real LLM calls, opt-in):
 
 | # | Point | Status / workaround |
 |---|---|---|
-| 1 | Hugging Face Space does not start: account reached its `cpu-basic` quota (403). Code is pushed (commit `63bf482`), Space is `PAUSED`. | OPEN – pause another Space or upgrade, then *Restart*; until then Docker locally. |
-| 2 | End-to-end tests (text + file upload, `tests/test_summary_review_e2e.py`, opt-in with `RUN_CRITIQUE_E2E=1`). | DONE against Docker (2026-12-05, both passed); OPEN against Hugging Face (see 1). |
+| 1 | Hugging Face Space does not start: `cpu-basic` quota of the account is 0 (paid only since summer 2026). Code is pushed (commit `63bf482`), Space is `PAUSED`. | DECIDED – no paid hardware; the agent runs locally in Docker (see [Why not Hugging Face](#why-not-hugging-face)). |
+| 2 | End-to-end tests (text + file upload, `tests/test_summary_review_e2e.py`, opt-in with `RUN_CRITIQUE_E2E=1`). | DONE against Docker (2026-12-05, both passed); not run against Hugging Face (see 1). |
 | 3 | `temperature=0` with `gemini-3.5-flash` (Gemini API). | DONE – accepted by the API in the end-to-end run (HTTP 200, no warning). |
 | 4 | `to_a2a` ignores its `security_schemes` argument when an own `AgentCard` is passed. | WORKAROUND – scheme set directly in the `AgentCard`; enforced by the middleware only. |
 | 5 | `to_a2a` has no parameter for card `version` or skill `examples`. | WORKAROUND – own `AgentCard`. |
