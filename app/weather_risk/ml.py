@@ -4,7 +4,9 @@ A model produces a structured prediction. Agents may *explain* it; they cannot c
 (the workflow rejects an agent output that reports a different label).
 """
 
+import json
 import math
+from pathlib import Path
 from typing import Protocol
 
 from pydantic import BaseModel, Field
@@ -55,14 +57,22 @@ class JoblibWeatherRiskModel:
     """Wraps a scikit-learn style classifier stored with joblib (e.g. model.joblib).
 
     Loading a joblib/pickle file can execute code: only load files you created yourself.
+
+    A model card next to the file (``model.json`` for ``model.joblib``, written by
+    ``scripts/train_weather_risk_model.py``) supplies name and version and must list exactly
+    ``FEATURE_NAMES``; a model trained on other inputs is refused.
     """
 
     def __init__(self, path: str):
         import joblib  # imported lazily: the model is optional
 
+        card_path = Path(path).with_suffix(".json")
+        card = json.loads(card_path.read_text(encoding="utf-8")) if card_path.is_file() else {}
+        if card and card.get("feature_names") != list(FEATURE_NAMES):
+            raise ValueError("Model card features differ from FEATURE_NAMES")
         self._model = joblib.load(path)
-        self.name = type(self._model).__name__
-        self.version = "file"
+        self.name = str(card.get("model_name") or type(self._model).__name__)[:100]
+        self.version = str(card.get("model_version") or "file")[:50]
 
     def predict(self, features: dict[str, float]) -> MLPrediction:
         row = [[features[name] for name in FEATURE_NAMES]]

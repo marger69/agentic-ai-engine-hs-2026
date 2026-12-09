@@ -300,7 +300,7 @@ Konfigurierbar: Automatisierungsstufe 0 bis 2 (Stufe 3 wird bewusst abgelehnt), 
 
 **KI (LLM):** Interpretation, fachliche Analyse, Kontextualisierung, komplexe Bewertung, Erklärung.
 
-**ML:** Vorhersage, sofern ein Modell konfiguriert ist (**IMPLEMENTED** als Adapter; es wird kein Modell mitgeliefert).
+**ML:** Vorhersage, sofern ein Modell konfiguriert ist (**IMPLEMENTED** als Adapter; ein Demo-Modell lässt sich mit `scripts/train_weather_risk_model.py` trainieren, siehe Abschnitt 11).
 
 **Warum diese Trennung?** Aufgaben mit klaren Regeln sind mit Code billiger, schneller, reproduzierbar und prüfbar. KI bringt Mehrwert dort, wo Kontext und Formulierung gefragt sind, und muss deshalb eingehegt werden.
 
@@ -316,6 +316,26 @@ Konfigurierbar: Automatisierungsstufe 0 bis 2 (Stufe 3 wird bewusst abgelehnt), 
 | Eigenschaft | gleiche Eingabe, gleiche Ausgabe | kann variieren und halluzinieren |
 
 Ablauf (**IMPLEMENTED**): Wetterdaten → Feature-Vorbereitung → ML-Modell → `MLPrediction` → Agent erklärt → Versicherungseinordnung. Das LLM darf die Vorhersage **erklären, aber nicht verändern**: Berichtet ein Agent ein anderes Label, wird seine Antwort verworfen (Test `test_agent_cannot_report_a_different_ml_label`). Die Vorhersage ändert auch keine Risikostufe. Ohne Modell oder bei Modellfehler läuft der Workflow weiter.
+
+### Demo-Modell (Variante A: Labels aus den eigenen Regeln) – **PROTOTYPE**
+
+`scripts/train_weather_risk_model.py` trainiert ein Modell, das die Regeln der App **nachlernt**. Es bringt kein neues Fachwissen, zeigt aber den ganzen ML-Weg: Daten → Features → Training → Evaluation → versioniertes Modell → Adapter.
+
+| Schritt | Umsetzung |
+|---|---|
+| Daten | Open-Meteo Historical Weather API (Reanalyse, z. B. ERA5), stündlich 2015–2024, 14 Schweizer Orte bis 1000 m; Cache in `data/weather_risk_training/` |
+| Samples | alle 6 Stunden (0, 6, 12, 18 UTC): aktuelle Werte zur Stunde t, 24-Stunden-Fenster t … t+23 |
+| Features | dieselbe Funktion wie zur Laufzeit (`ml.prepare_features`); Fenster mit Lücken werden verworfen |
+| Label | höchste Stufe von `events.detect_events` (LOW / MODERATE / HIGH / SEVERE), Code in `ml_training.py` |
+| Split | Training bis Ende 2022, Test 2023–2024 (zeitlich, keine Zukunftsdaten im Training) |
+| Modell | scikit-learn `HistGradientBoostingClassifier`, ausgewogene Klassengewichte (HIGH und SEVERE sind selten) |
+| Ergebnis | `models/weather_risk/model.joblib` und Model Card `model.json` (Version, Daten, Metriken, Grenzen) |
+
+Aktivieren mit `WEATHER_RISK_ML_MODEL_PATH=models/weather_risk/model.joblib` in `.env`. Der Adapter liest Name und Version aus der Model Card und lehnt ein Modell ab, dessen Features nicht `ml.FEATURE_NAMES` entsprechen.
+
+Erstes Training (Stand 2026-12-09): 99,6 % Übereinstimmung mit den Regeln auf den Testjahren, balanced accuracy 98,5 %. Ein Modell, das immer LOW sagt, erreicht bereits 91,6 %; aussagekräftig ist deshalb der Recall für HIGH (96 %) und SEVERE (5 von 5).
+
+**Grenzen:** Das Modell kennt nur die illustrativen bzw. indikativen Regeln, keine echten Schäden oder Warnungen. Über 1000 m ist die Böenregel `UNKNOWN`; das Modell weiss das nicht. Es wurde auf Reanalyse trainiert und wird auf Prognosen angewendet. Ändern sich die Regeln, muss es neu trainiert werden.
 
 ---
 
@@ -543,7 +563,8 @@ Ehrliche Antwort: Für die Aufgabe selbst ist es **nicht zwingend**. Der Nutzen 
 | Weather Provider Interface, MCP-Provider | **IMPLEMENTED** |
 | Simulierter Provider | **PROTOTYPE / SIMULATED** |
 | Historische Wetterdaten | **PLANNED** (Interface-Methode liefert `not_supported`) |
-| ML-Adapter | **IMPLEMENTED** (kein Modell mitgeliefert) |
+| ML-Adapter | **IMPLEMENTED** |
+| ML-Demo-Modell (lernt die Regeln nach) | **PROTOTYPE** (`scripts/train_weather_risk_model.py`) |
 | Hitze-, Frost-, Wind-Schwellen | **PROTOTYPE** (illustrativ) |
 | Böen-Screening (MeteoSchweiz) | **PROTOTYPE** (indikativ, nur bis 1000 m) |
 | Hagel, Starkregen, Gewitter, Schnee, Hochwasser, Trockenheit | **PLANNED** (heute `UNKNOWN`) |

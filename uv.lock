@@ -79,9 +79,11 @@ dev = [
 [package.dev-dependencies]
 dev = [
     { name = "google-adk", extra = ["eval", "otel"] },
+    { name = "joblib" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
+    { name = "scikit-learn" },
 ]
 
 [package.metadata]
@@ -125,9 +127,11 @@ provides-extras = ["dev"]
 [package.metadata.requires-dev]
 dev = [
     { name = "google-adk", extras = ["eval", "otel"], specifier = ">=2.14.1" },
+    { name = "joblib", specifier = ">=1.4" },
     { name = "pytest", specifier = ">=8.0.0" },
     { name = "pytest-asyncio", specifier = ">=0.24.0" },
     { name = "pytest-cov", specifier = ">=6.0.0" },
+    { name = "scikit-learn", specifier = ">=1.6" },
 ]
 
 [[package]]

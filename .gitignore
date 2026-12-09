@@ -64,6 +64,8 @@ weather_risk.sqlite3
 weather_risk.sqlite3-journal
 weather_risk.sqlite3-wal
 weather_risk.sqlite3-shm
+# Cached downloads of scripts/train_weather_risk_model.py
+data/weather_risk_training/
 
 # Flask stuff:
 instance/

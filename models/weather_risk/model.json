@@ -1,0 +1,143 @@
+{
+  "model_name": "weather-risk-rules-gbt",
+  "model_version": "2026.12.09",
+  "created_utc": "2026-12-09T19:32:53+00:00",
+  "variant": "A: labels from the app's own rules (the model reproduces the rules)",
+  "estimator": "HistGradientBoostingClassifier",
+  "estimator_params": {
+    "class_weight": "balanced",
+    "random_state": 0
+  },
+  "scikit_learn_version": "1.9.1",
+  "feature_names": [
+    "temperature_2m",
+    "wind_speed_10m",
+    "forecast_temperature_min",
+    "forecast_temperature_max",
+    "forecast_precipitation_sum",
+    "forecast_gust_max"
+  ],
+  "labels": [
+    "LOW",
+    "MODERATE",
+    "HIGH",
+    "SEVERE"
+  ],
+  "label_definition": "max level of events.detect_events (HEAT, FROST, STORM) for the given weather and 24-hour window",
+  "data": {
+    "source": "Open-Meteo Historical Weather API (reanalysis, e.g. ERA5), https://open-meteo.com/",
+    "license": "CC BY 4.0, free for non-commercial use",
+    "places": [
+      "Zürich",
+      "Bern",
+      "Basel",
+      "Genf",
+      "Lausanne",
+      "Neuenburg",
+      "Sitten",
+      "Lugano",
+      "Locarno",
+      "Luzern",
+      "Altdorf",
+      "St. Gallen",
+      "Chur",
+      "Schaffhausen"
+    ],
+    "max_elevation_m": 670.0,
+    "period": [
+      "2015-01-01",
+      "2024-12-31"
+    ],
+    "sample_hours_utc": [
+      0,
+      6,
+      12,
+      18
+    ],
+    "train_until_exclusive": "2023-01-01",
+    "train_counts": {
+      "LOW": 145969,
+      "MODERATE": 16508,
+      "HIGH": 977,
+      "SEVERE": 178
+    },
+    "test_counts": {
+      "LOW": 37455,
+      "MODERATE": 3328,
+      "HIGH": 106,
+      "SEVERE": 5
+    }
+  },
+  "metrics_test": {
+    "agreement_with_rules_accuracy": 0.996,
+    "balanced_accuracy": 0.9854,
+    "baseline_always_low_accuracy": 0.9159,
+    "per_class": {
+      "LOW": {
+        "precision": 0.9986,
+        "recall": 0.9974,
+        "f1-score": 0.998,
+        "support": 37455.0
+      },
+      "MODERATE": {
+        "precision": 0.9694,
+        "recall": 0.982,
+        "f1-score": 0.9757,
+        "support": 3328.0
+      },
+      "HIGH": {
+        "precision": 0.9189,
+        "recall": 0.9623,
+        "f1-score": 0.9401,
+        "support": 106.0
+      },
+      "SEVERE": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1-score": 1.0,
+        "support": 5.0
+      }
+    },
+    "confusion_matrix": {
+      "labels": [
+        "LOW",
+        "MODERATE",
+        "HIGH",
+        "SEVERE"
+      ],
+      "rows_true_cols_predicted": [
+        [
+          37356,
+          99,
+          0,
+          0
+        ],
+        [
+          51,
+          3268,
+          9,
+          0
+        ],
+        [
+          0,
+          4,
+          102,
+          0
+        ],
+        [
+          0,
+          0,
+          0,
+          5
+        ]
+      ]
+    }
+  },
+  "limitations": [
+    "Learns only the illustrative/indicative rules of this demonstrator; no real damage or warning data.",
+    "Valid for places up to 1000 m: above that the gust rule is UNKNOWN, the model does not know this.",
+    "Trained on reanalysis, applied to forecasts: the data sources differ.",
+    "HAIL, HEAVY_RAIN, SNOW, FLOOD etc. have no rule and are therefore not learned.",
+    "The prediction never changes the rule-based level; agents may only explain it."
+  ]
+}
