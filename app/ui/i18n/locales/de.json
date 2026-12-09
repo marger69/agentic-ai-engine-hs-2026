@@ -88,6 +88,104 @@
   "agent": {
     "pattern": "{name} KI-Agent"
   },
+  "agent_role": {
+    "title": "Rolle & Verantwortung",
+    "heading": {
+      "role": "Rolle",
+      "tasks": "Aufgaben",
+      "competencies": "Kompetenzen",
+      "responsibility": "Verantwortung"
+    },
+    "may": "Darf:",
+    "may_not": "Darf nicht:",
+    "footer": "Alle Aussagen sind Hypothesen. Ablauf, Stufen und Prüfungen bestimmt der Programmcode, die Freigabe ein Mensch.",
+    "agents": {
+      "weather_data": {
+        "role": "Ordnet die Wetterdaten und ihre Qualität fachlich ein.",
+        "tasks": {
+          "1": "Relevante Parameter und auffällige Bedingungen nennen",
+          "2": "Datenstatus beurteilen",
+          "3": "Fehlende Daten als Unknowns nennen"
+        },
+        "may": "den Datenstatus einschätzen.",
+        "may_not": "ihn besser bewerten als die Datenqualitätsprüfung im Code.",
+        "responsibility": "Für eine ehrliche Einordnung der Datenlage. Die Prüfung im Code begrenzt seinen Datenstatus."
+      },
+      "weather_risk": {
+        "role": "Erklärt die regelbasierten Risikostufen je Wetterereignis.",
+        "tasks": {
+          "1": "Jedes bewertete Ereignis begründen, mit Evidenz",
+          "2": "Bei HIGH/SEVERE Eskalation markieren",
+          "3": "ML-Vorhersage unverändert wiedergeben"
+        },
+        "may": "Stufen erklären.",
+        "may_not": "Stufen, Ereignisse oder das ML-Label ändern.",
+        "responsibility": "Für eine nachvollziehbare Begründung. Die Stufen setzt der Regelcode."
+      },
+      "insurance": {
+        "role": "Nennt mögliche Versicherungsrelevanz als Hypothese.",
+        "tasks": {
+          "1": "Je geplantem Thema mögliche Auswirkungen nennen",
+          "2": "Passende Anlageklasse zuordnen (Gebäude, Fahrzeuge …)"
+        },
+        "may": "Hypothesen bilden.",
+        "may_not": "Themen ausserhalb der Planung, Schäden oder Beträge nennen.",
+        "responsibility": "Für plausible, klar als Hypothese markierte Auswirkungen. Exposition und Deckung bleiben unbekannt."
+      },
+      "claims": {
+        "role": "Schätzt die Relevanz für das Schadenmanagement ein.",
+        "tasks": {
+          "1": "Mögliche Schadenkategorien nennen",
+          "2": "Bereiche nennen, die sich vorbereiten könnten"
+        },
+        "may": "die Relevanz einstufen.",
+        "may_not": "über der Wetterstufe liegen; das Schadenvolumen bleibt immer UNKNOWN.",
+        "responsibility": "Für eine vorsichtige Einschätzung. Ob vorbereitet wird, entscheidet ein Mensch."
+      },
+      "prevention": {
+        "role": "Schlägt Präventions- und Vorbereitungsmassnahmen vor.",
+        "tasks": {
+          "1": "Verhältnismässige Massnahmen vorschlagen (Information, Kundenservice, Organisation)"
+        },
+        "may": "Vorschläge machen.",
+        "may_not": "etwas versenden oder ausführen oder Schadenverhütung garantieren.",
+        "responsibility": "Für angemessene Vorschläge. Umsetzen erst nach menschlicher Freigabe."
+      },
+      "governance": {
+        "role": "Prüft das Ergebnis unabhängig auf Risiken der KI-Nutzung.",
+        "tasks": {
+          "1": "Datenqualität, Herkunft, Unsicherheit und Datenschutz prüfen",
+          "2": "Fehlalarme und Nachvollziehbarkeit prüfen",
+          "3": "Echte Blocker als BLOCKING melden"
+        },
+        "may": "nur eskalieren (menschliche Prüfung auslösen).",
+        "may_not": "eine Prüfung aufheben oder bei SEVERE die menschliche Aufsicht verneinen.",
+        "responsibility": "Für das Aufdecken von Blockern. Das Governance-Gate im Code entscheidet."
+      },
+      "devils_advocate": {
+        "role": "Hinterfragt die bisherigen Ergebnisse bewusst kritisch.",
+        "tasks": {
+          "1": "Datenbasis, Übertreibung und Widersprüche prüfen",
+          "2": "Korrelation und Kausalität auseinanderhalten",
+          "3": "Verdict abgeben"
+        },
+        "may": "widersprechen und so eine menschliche Prüfung auslösen.",
+        "may_not": "Ergebnisse ändern.",
+        "responsibility": "Für konkrete, begründete Einwände. Widersprüche gehen an den Menschen."
+      },
+      "orchestrator": {
+        "role": "Fasst die geprüften Ergebnisse fachlich zusammen.",
+        "tasks": {
+          "1": "Analyseziel erfassen",
+          "2": "Region einordnen",
+          "3": "Zusammenfassen, Widersprüche und Unsicherheiten nennen"
+        },
+        "may": "zusammenfassen.",
+        "may_not": "Stufen ändern oder den Ablauf steuern (Routing, Retries, Gates).",
+        "responsibility": "Für eine korrekte Gesamtsicht. Die Entscheidung trifft der Mensch bei der Freigabe."
+      }
+    }
+  },
   "workflow": {
     "code_suffix": "(Code)",
     "summary_suffix": "(Zusammenfassung)",

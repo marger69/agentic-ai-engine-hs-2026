@@ -327,7 +327,7 @@ def test_11_dates_and_numbers_are_formatted_per_locale_in_europe_zurich(server, 
 
 # ---- chat messages: categories A, B, C (change request "Mehrsprachige Chatnachrichten") -------------------
 
-RAW_KEY = r"(?:^|[^\w.])(?:summary|approval|workflow|message|errors|status|translation|reasoning|source|risk|agents?|chat|wr|result)\.[a-z_]+"
+RAW_KEY = r"(?:^|[^\w.])(?:agent_role|summary|approval|workflow|message|errors|status|translation|reasoning|source|risk|agents?|chat|wr|result)\.[a-z_]+"
 
 
 def visible_badges(page, scope="#chat-container"):
@@ -500,3 +500,28 @@ def test_chat_llm_answers_follow_the_language(server, browser):
     assert page.js(content) == "Hello! I can help with 2 steps of the README." and page.js(badge + ".hidden") is True
     page.js("I18n.setLanguage('ja'); true")
     assert page.js(content).startswith("[Ja]") and len(translator.calls) == calls + 1  # page cache
+
+
+def test_ai_agent_cards_show_role_profile_and_code_steps_do_not(server, browser):
+    page = browser(["de-CH"], profile="roles")
+    page.open(server["url"] + "/?agent=weather_risk_agent")
+    page.wait("document.querySelectorAll('#chat-container .message').length >= 1")
+    run_place(page, "Bern", "storm_severe")
+    de, ja = messages("de"), messages("ja")
+    # one collapsed profile on each of the 8 AI agent cards, none on code, ML or human steps
+    assert page.js("document.querySelectorAll('.wr-step[data-type=\"AI AGENT\"] .wr-role').length") == 8
+    assert page.js("[...document.querySelectorAll('.wr-role')].every(d => !d.open)")
+    assert page.js("document.querySelectorAll('.wr-step:not([data-type=\"AI AGENT\"]) .wr-role').length") == 0
+    page.js("document.querySelectorAll('.wr-role').forEach(d => d.open = true); true")
+    profile = "document.querySelector('.wr-step[data-step=\"weather_risk_agent\"] .wr-role')"
+    text = page.js(profile + ".innerText")
+    agent = de["agent_role"]["agents"]["weather_risk"]
+    for expected in (de["agent_role"]["title"], agent["role"], agent["tasks"]["1"], agent["may_not"], agent["responsibility"]):
+        assert expected in text
+    # fixed texts follow the language at once
+    page.js("I18n.setLanguage('ja'); true")
+    assert ja["agent_role"]["agents"]["weather_risk"]["role"] in page.js(profile + ".innerText")
+    import re
+
+    full = page.js("document.getElementById('chat-container').innerText")
+    assert not re.search(RAW_KEY, full), re.search(RAW_KEY, full)

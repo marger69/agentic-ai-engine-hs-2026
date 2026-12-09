@@ -202,7 +202,7 @@ Szenario **`storm_severe`**, Ort Bern, **SIMULATED DATA** (synthetisch, nicht re
 | 1 | `input_validation` | Ort und Frage werden geprüft | schlechte Eingaben früh stoppen | Code |
 | 2 | `fetch_weather` | aktuelle Werte und 24-h-Prognose vom Provider | Datengrundlage | Code (Provider) |
 | 3 | `data_quality_gate` | Typen, Einheiten, Zeitstempel, Herkunft | keine Analyse auf schlechten Daten | Code |
-| 4 | `ml_assessment` | optional ML-Vorhersage (hier: übersprungen) | Klassifikation durch bestehendes Modell | ML / Code |
+| 4 | `ml_assessment` | optional ML-Vorhersage (hier: übersprungen, kein Modell konfiguriert; mit Demo-Modell siehe Abschnitt 11) | Klassifikation durch bestehendes Modell | ML / Code |
 | 5 | `risk_assessment` | HEAT=LOW, FROST=LOW, **STORM=SEVERE** (Böe 118 ≥ 110) | nachvollziehbare Schwellen | Code |
 | 6 | `risk_router` | Pfad `FULL_REVIEW`, Themen `building_impact`, `infrastructure_impact`, Freigabe erforderlich | Aufwand dem Risiko anpassen | Code |
 | 7 | Analyse-Stufe | Weather Data Analyst und Severe Weather Risk Agent (parallel) | unabhängige Analysen | KI-Agents |
@@ -330,6 +330,21 @@ Ablauf (**IMPLEMENTED**): Wetterdaten → Feature-Vorbereitung → ML-Modell →
 | Split | Training bis Ende 2022, Test 2023–2024 (zeitlich, keine Zukunftsdaten im Training) |
 | Modell | scikit-learn `HistGradientBoostingClassifier`, ausgewogene Klassengewichte (HIGH und SEVERE sind selten) |
 | Ergebnis | `models/weather_risk/model.joblib` und Model Card `model.json` (Version, Daten, Metriken, Grenzen) |
+
+**Warum dieses Modell?**
+
+- Die Regeln sind Schwellenwerte («Böen ≥ 90 km/h → HIGH»). Entscheidungsbäume lernen genau solche Schwellen; Gradient Boosting kombiniert viele kleine Bäume, von denen jeder die Fehler der vorherigen korrigiert.
+- «Hist»: Die Werte werden vorab in Stufen eingeteilt. Das Training über rund 160 000 Samples dauert so nur Sekunden, auf der CPU, ohne GPU.
+- `predict_proba` liefert eine Sicherheit, die der Adapter als `score` übernimmt.
+- Die Datei ist klein (rund 0,75 MB) und wird im App-Prozess geladen: keine Zusatzkosten im Betrieb.
+
+| Einstellung | Wert | Grund |
+|---|---|---|
+| `class_weight` | `"balanced"` | HIGH und SEVERE sind selten (Training: 178 SEVERE gegenüber rund 146 000 LOW); ohne Gewichtung würden sie kaum vorhergesagt |
+| `random_state` | `0` | reproduzierbares Training |
+| übrige | Standard von scikit-learn 1.9 (Lernrate 0.1, bis 100 Bäume mit höchstens 31 Blättern, Early Stopping auf 10 % der Trainingsdaten) | für diese Aufgabe ausreichend |
+
+Alternativen: Ein **einzelner Entscheidungsbaum** wäre hier ebenfalls ausreichend und lässt sich direkt als Regeln ablesen (anschaulich für den Vergleich mit `events.py`). Ein **Random Forest** liefert ähnliche Ergebnisse bei grösserer Datei.
 
 Aktivieren mit `WEATHER_RISK_ML_MODEL_PATH=models/weather_risk/model.joblib` in `.env`. Der Adapter liest Name und Version aus der Model Card und lehnt ein Modell ab, dessen Features nicht `ml.FEATURE_NAMES` entsprechen.
 
@@ -460,6 +475,7 @@ So reagiert der **tatsächlich implementierte** Workflow:
 | **Workflow Tests** | `test_workflow…` mit simuliertem Provider: LOW, MODERATE, HIGH (parallel), SEVERE (Freigabe), Fehler, Timeouts, mehrere Ereignisse |
 | **Agent Tests** | ungültige und widersprüchliche Outputs, erfundene Beträge, ML-Label (`FakeRunner`) |
 | **Integration Tests** | API mit und ohne konfiguriertes Token, Speicher (SQLite und Cloud-Storage-Fake) mit gleichzeitigen Entscheidungen, Bern-End-to-End, echtes scikit-learn-Modell |
+| **ML-Training** | `tests/test_weather_risk_ml_training.py`: Samples nur zu den Stichstunden, Label = Regelstufe (LOW bis SEVERE), Fenster mit Lücken verworfen, Model Card setzt Name und Version, abweichende Features werden abgelehnt (ohne Netzwerk) |
 
 **Wie testet man den Kontrollfluss ohne Wetter-API und ohne LLM?** Der Provider ist ein Interface: `SimulatedWeatherProvider` liefert deterministische Szenarien. Der Agent-Aufruf ist injizierbar: ein `FakeRunner` gibt gültige (oder gezielt ungültige, langsame, fehlerhafte) Outputs zurück. Dadurch sind Routing, Parallelität, Retries und Gates exakt reproduzierbar. Beispiel: Der Fake zählt gleichzeitige Aufrufe und belegt so Fan-out.
 
@@ -617,6 +633,24 @@ Im Chat steht ein Schritt pro Karte, von oben nach unten. Der Status wird live a
 | Mensch | **Human-Freigabe** | Freigeben, Ablehnen, Neu analysieren | eine Person |
 
 Die Karten zeigen die **tatsächliche Reihenfolge der Engine**. Diese weicht von einer naheliegenden Skizze («erst die Analyse-Agents, dann das Routing») bewusst ab: Die *Routing-Entscheidung (Code)* kommt **vor** den KI-Agents, weil sie bestimmt, welche Agents überhaupt laufen. Weather Data Analyst und Severe Weather Risk laufen parallel. Danach laufen Insurance, Claims und Prevention parallel. Zusätzlich sichtbar sind ML-Risikomodell (optional), regelbasierte Bewertung, Risiko-Qualitätsprüfung, Ergebnisse zusammenführen, Governance-Gate und Abschluss-Qualitätsprüfung. Übersprungene KI-Agents zeigen den Grund, z. B. *«Übersprungen – Risiko LOW (Routing-Regel)»*. Fehler zeigen Kategorie, Retries und Fallback, nie einen Stacktrace oder ein Secret.
+
+**Steckbrief «Rolle & Verantwortung».** Jede Karte eines KI-Agents hat ein zweites, standardmässig zugeklapptes Element mit einem kurzen Steckbrief nach dem **AKV-Prinzip** (Aufgaben, Kompetenzen, Verantwortung). *Kompetenzen* heisst hier **Befugnisse**: was der Agent darf und was nicht. Der Steckbrief erscheint auch bei übersprungenen Agents, damit sichtbar ist, was ausgelassen wurde. (Code)-, ML- und Freigabe-Schritte haben keinen.
+
+- Die Texte sind feste UI-Texte (`agent_role.*` in `app/ui/i18n/locales/*.json`, de/en/fr/ja). Sie werden weder vom LLM erzeugt noch zur Laufzeit übersetzt und wechseln sofort mit der Sprache.
+- Inhaltlich sind sie aus `agents.py` (Anweisungen), `outputs.py` (Schemas) und `gates.py` (Prüfungen) abgeleitet. Jedes «darf nicht» ist im Code geprüft oder steht in der Anweisung des Agents. Ändert sich ein Agent, muss der Steckbrief nachgeführt werden.
+- Fusszeile in jedem Steckbrief: *«Alle Aussagen sind Hypothesen. Ablauf, Stufen und Prüfungen bestimmt der Programmcode, die Freigabe ein Mensch.»*
+- Tests: `test_every_ai_agent_has_a_complete_role_profile_in_all_languages`, `test_ui_maps_every_agent_step_to_its_profile` (`tests/test_i18n.py`) und `test_ai_agent_cards_show_role_profile_and_code_steps_do_not` (Browser, `tests/test_i18n_browser.py`).
+
+| KI-Agent | Rolle | Darf nicht |
+|---|---|---|
+| Weather Data Analyst | Ordnet die Wetterdaten und ihre Qualität fachlich ein. | den Datenstatus besser bewerten als die Datenqualitätsprüfung im Code |
+| Severe Weather Risk | Erklärt die regelbasierten Risikostufen je Wetterereignis. | Stufen, Ereignisse oder das ML-Label ändern |
+| Insurance Impact | Nennt mögliche Versicherungsrelevanz als Hypothese. | Themen ausserhalb der Planung, Schäden oder Beträge nennen |
+| Claims Impact | Schätzt die Relevanz für das Schadenmanagement ein. | über der Wetterstufe liegen; das Schadenvolumen bleibt immer UNKNOWN |
+| Prevention & Customer Support | Schlägt Präventions- und Vorbereitungsmassnahmen vor. | etwas versenden oder ausführen oder Schadenverhütung garantieren |
+| Risk & Governance | Prüft das Ergebnis unabhängig auf Risiken der KI-Nutzung. | eine Prüfung aufheben oder bei SEVERE die menschliche Aufsicht verneinen (darf nur eskalieren) |
+| Devil's Advocate | Hinterfragt die bisherigen Ergebnisse bewusst kritisch. | Ergebnisse ändern (darf nur widersprechen und so eine menschliche Prüfung auslösen) |
+| Weather Orchestrator | Fasst die geprüften Ergebnisse fachlich zusammen. | Stufen ändern oder den Ablauf steuern (Routing, Retries, Gates) |
 
 ### 25.4 Wie die Status-Updates in den Chat kommen
 

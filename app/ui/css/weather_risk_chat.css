@@ -57,6 +57,11 @@
 .wr-details summary { cursor: pointer; color: var(--muted); }
 .wr-details dl, .wr-facts { margin-top: 4px; display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; }
 .wr-details dt, .wr-facts dt { font-weight: 600; }
+/* AI agent profile: role, tasks, authority, responsibility (fixed i18n texts) */
+.wr-role ul { margin: 0; padding-left: 1.1rem; }
+.wr-role-may { font-weight: 600; color: #166534; }
+.wr-role-may-not { font-weight: 600; color: #991b1b; }
+.wr-role-footer { margin-top: 4px; color: var(--muted); font-size: 0.8rem; font-style: italic; }
 .wr-run ul { padding-left: 1.1rem; }
 .wr-error-box { margin-top: 4px; padding: 4px 8px; background: var(--error-bg); color: #b91c1c; border-radius: 6px; font-size: 0.85rem; }
 

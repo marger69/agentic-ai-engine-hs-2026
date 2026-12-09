@@ -88,6 +88,104 @@
   "agent": {
     "pattern": "Agent IA {name}"
   },
+  "agent_role": {
+    "title": "Rôle et responsabilité",
+    "heading": {
+      "role": "Rôle",
+      "tasks": "Tâches",
+      "competencies": "Compétences",
+      "responsibility": "Responsabilité"
+    },
+    "may": "Peut :",
+    "may_not": "Ne peut pas :",
+    "footer": "Toutes les affirmations sont des hypothèses. Le code du programme détermine le déroulement, les niveaux et les contrôles ; un humain donne la validation.",
+    "agents": {
+      "weather_data": {
+        "role": "Évalue les données météo et leur qualité.",
+        "tasks": {
+          "1": "Citer les paramètres pertinents et les conditions marquantes",
+          "2": "Évaluer le statut des données",
+          "3": "Signaler les données manquantes comme inconnues"
+        },
+        "may": "évaluer le statut des données.",
+        "may_not": "le juger meilleur que le contrôle de qualité du code.",
+        "responsibility": "D'une évaluation honnête des données. Le contrôle du code plafonne son statut."
+      },
+      "weather_risk": {
+        "role": "Explique le niveau de risque, fixé par règles, de chaque événement météo.",
+        "tasks": {
+          "1": "Justifier chaque événement évalué, avec des preuves",
+          "2": "Signaler une escalade pour HIGH/SEVERE",
+          "3": "Reprendre la prédiction ML sans modification"
+        },
+        "may": "expliquer les niveaux.",
+        "may_not": "modifier les niveaux, les événements ou le label ML.",
+        "responsibility": "D'une justification traçable. Le code des règles fixe les niveaux."
+      },
+      "insurance": {
+        "role": "Indique une possible pertinence pour l'assurance, à titre d'hypothèse.",
+        "tasks": {
+          "1": "Citer les impacts possibles pour chaque thème prévu",
+          "2": "Attribuer la classe d'actifs adéquate (bâtiments, véhicules …)"
+        },
+        "may": "formuler des hypothèses.",
+        "may_not": "citer des thèmes hors planification, des dommages ou des montants.",
+        "responsibility": "D'impacts plausibles, clairement marqués comme hypothèses. Exposition et couverture restent inconnues."
+      },
+      "claims": {
+        "role": "Évalue la pertinence pour la gestion des sinistres.",
+        "tasks": {
+          "1": "Citer les catégories de sinistres possibles",
+          "2": "Citer les domaines qui pourraient se préparer"
+        },
+        "may": "classer la pertinence.",
+        "may_not": "dépasser le niveau météo ; le volume de sinistres reste toujours UNKNOWN.",
+        "responsibility": "D'une évaluation prudente. Un humain décide de la préparation."
+      },
+      "prevention": {
+        "role": "Propose des mesures de prévention et de préparation.",
+        "tasks": {
+          "1": "Proposer des mesures proportionnées (information, service client, organisation)"
+        },
+        "may": "faire des propositions.",
+        "may_not": "envoyer ou exécuter quoi que ce soit, ni garantir la prévention des dommages.",
+        "responsibility": "De propositions adéquates. Mise en œuvre seulement après validation humaine."
+      },
+      "governance": {
+        "role": "Contrôle de manière indépendante les risques liés à l'usage de l'IA.",
+        "tasks": {
+          "1": "Contrôler la qualité, l'origine, l'incertitude et la protection des données",
+          "2": "Contrôler les fausses alertes et la traçabilité",
+          "3": "Signaler les vrais blocages comme BLOCKING"
+        },
+        "may": "seulement escalader (déclencher un contrôle humain).",
+        "may_not": "lever un contrôle ou nier la surveillance humaine au niveau SEVERE.",
+        "responsibility": "De la détection des blocages. La porte de gouvernance du code décide."
+      },
+      "devils_advocate": {
+        "role": "Remet délibérément en question les résultats obtenus.",
+        "tasks": {
+          "1": "Vérifier la base de données, l'exagération et les contradictions",
+          "2": "Distinguer corrélation et causalité",
+          "3": "Rendre un verdict"
+        },
+        "may": "contredire et ainsi déclencher un contrôle humain.",
+        "may_not": "modifier des résultats.",
+        "responsibility": "D'objections concrètes et justifiées. Les contradictions vont à l'humain."
+      },
+      "orchestrator": {
+        "role": "Résume les résultats contrôlés.",
+        "tasks": {
+          "1": "Saisir l'objectif de l'analyse",
+          "2": "Situer la région",
+          "3": "Résumer ; citer contradictions et incertitudes"
+        },
+        "may": "résumer.",
+        "may_not": "modifier les niveaux ou piloter le déroulement (routage, reprises, portes).",
+        "responsibility": "D'une vue d'ensemble correcte. L'humain décide lors de la validation."
+      }
+    }
+  },
   "workflow": {
     "code_suffix": "(code)",
     "summary_suffix": "(synthèse)",

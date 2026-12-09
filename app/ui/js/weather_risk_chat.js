@@ -358,10 +358,42 @@ const WeatherRiskChat = (function () {
     const summary = h("p", { class: "wr-summary" });
     const extra = h("div");
     const root = h("article", { class: "wr-step", "data-step": step.step_id, "data-type": step.step_type },
-      h("div", { class: "wr-step-head" }, status, h("strong", {}, () => stepLabel(step)), meta), summary, extra);
+      h("div", { class: "wr-step-head" }, status, h("strong", {}, () => stepLabel(step)), meta), summary, extra,
+      roleProfile(step));
     const card = { root, status, meta, summary, extra, step };
     setStatus(card, "PENDING");
     return card;
+  }
+
+  // Step id of an AI agent → its key in agent_role.agents (mirrors state.AGENT_NODES).
+  const STEP_AGENT = {
+    weather_analysis: "weather_data", weather_risk_agent: "weather_risk", insurance_impact: "insurance",
+    claims_impact: "claims", prevention: "prevention", governance_review: "governance",
+    devils_advocate: "devils_advocate", orchestrator_summary: "orchestrator",
+  };
+
+  /**
+   * Fixed profile of an AI agent (category A, i18n): role, tasks, authority (may / may not)
+   * and responsibility. Shown collapsed on every AI agent card, also when the agent is
+   * skipped. Code and ML steps get none.
+   */
+  function roleProfile(step) {
+    const agent = step.step_type === "AI AGENT" ? STEP_AGENT[step.step_id] : null;
+    if (!agent) return null;
+    const key = (name) => `agent_role.agents.${agent}.${name}`;
+    const tasks = [];
+    for (let i = 1; I18n.has(key("tasks." + i)); i++) tasks.push(h("li", {}, () => t(key("tasks." + i))));
+    return h("details", { class: "wr-details wr-role", "data-agent": agent },
+      h("summary", {}, () => t("agent_role.title")),
+      h("dl", {},
+        h("dt", {}, () => t("agent_role.heading.role")), h("dd", {}, () => t(key("role"))),
+        h("dt", {}, () => t("agent_role.heading.tasks")), h("dd", {}, h("ul", {}, tasks)),
+        h("dt", {}, () => t("agent_role.heading.competencies")),
+        h("dd", {},
+          h("div", {}, h("span", { class: "wr-role-may" }, () => t("agent_role.may")), " ", () => t(key("may"))),
+          h("div", {}, h("span", { class: "wr-role-may-not" }, () => t("agent_role.may_not")), " ", () => t(key("may_not")))),
+        h("dt", {}, () => t("agent_role.heading.responsibility")), h("dd", {}, () => t(key("responsibility")))),
+      h("p", { class: "wr-role-footer" }, () => t("agent_role.footer")));
   }
 
   function setStatus(card, value) {

@@ -275,3 +275,30 @@ def test_10_unknown_place_gives_a_code_and_starts_no_workflow(client, monkeypatc
 def test_backend_errors_are_codes_not_texts(client):  # noqa: F811
     missing = client.get(f"{TEAM}/0f8fad5b-d9cb-469f-a165-70867728950e/events")
     assert missing.status_code == 404 and missing.json()["detail"] == {"code": "WORKFLOW_NOT_FOUND", "params": {}}
+
+
+# ---- agent profiles (role, tasks, authority, responsibility) in the step cards ------------------
+
+
+def test_every_ai_agent_has_a_complete_role_profile_in_all_languages():
+    from app.weather_risk.state import AGENT_NODES
+
+    for language in LANGUAGES:
+        messages = MESSAGES[language]
+        for name in ("title", "heading.role", "heading.tasks", "heading.competencies",
+                     "heading.responsibility", "may", "may_not", "footer"):
+            assert messages.get(f"agent_role.{name}"), (language, name)
+        for agent in AGENT_NODES:
+            prefix = f"agent_role.agents.{agent}."
+            for field in ("role", "tasks.1", "may", "may_not", "responsibility"):
+                assert messages.get(prefix + field), (language, agent, field)
+    assert set(load("de")["agent_role"]["agents"]) == set(AGENT_NODES)
+
+
+def test_ui_maps_every_agent_step_to_its_profile():
+    from app.weather_risk.state import AGENT_NODES
+
+    script = (ROOT / "app" / "ui" / "js" / "weather_risk_chat.js").read_text(encoding="utf-8")
+    block = re.search(r"const STEP_AGENT = \{(.*?)\};", script, re.S).group(1)
+    mapping = dict(re.findall(r"(\w+): \"(\w+)\"", block))
+    assert mapping == {node: agent for agent, node in AGENT_NODES.items()}

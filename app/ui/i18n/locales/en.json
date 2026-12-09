@@ -88,6 +88,104 @@
   "agent": {
     "pattern": "{name} AI Agent"
   },
+  "agent_role": {
+    "title": "Role & responsibility",
+    "heading": {
+      "role": "Role",
+      "tasks": "Tasks",
+      "competencies": "Authority",
+      "responsibility": "Responsibility"
+    },
+    "may": "May:",
+    "may_not": "May not:",
+    "footer": "All statements are hypotheses. The program code controls the flow, levels and checks; a human gives the approval.",
+    "agents": {
+      "weather_data": {
+        "role": "Assesses the weather data and its quality.",
+        "tasks": {
+          "1": "Name relevant parameters and notable conditions",
+          "2": "Assess the data status",
+          "3": "List missing data as unknowns"
+        },
+        "may": "assess the data status.",
+        "may_not": "rate it better than the data quality check in the code.",
+        "responsibility": "For an honest view of the data. The code check caps its data status."
+      },
+      "weather_risk": {
+        "role": "Explains the rule-based risk level of each weather event.",
+        "tasks": {
+          "1": "Justify each assessed event with evidence",
+          "2": "Flag escalation for HIGH/SEVERE",
+          "3": "Report the ML prediction unchanged"
+        },
+        "may": "explain levels.",
+        "may_not": "change levels, events or the ML label.",
+        "responsibility": "For a traceable justification. The rule code sets the levels."
+      },
+      "insurance": {
+        "role": "Names possible insurance relevance as a hypothesis.",
+        "tasks": {
+          "1": "Name possible impacts for each planned topic",
+          "2": "Assign the matching asset class (buildings, vehicles …)"
+        },
+        "may": "form hypotheses.",
+        "may_not": "name topics outside the plan, damages or amounts.",
+        "responsibility": "For plausible impacts, clearly marked as hypotheses. Exposure and coverage remain unknown."
+      },
+      "claims": {
+        "role": "Assesses the relevance for claims management.",
+        "tasks": {
+          "1": "Name possible claim categories",
+          "2": "Name areas that could prepare"
+        },
+        "may": "rate the relevance.",
+        "may_not": "exceed the weather level; the claims volume always stays UNKNOWN.",
+        "responsibility": "For a cautious assessment. A human decides whether to prepare."
+      },
+      "prevention": {
+        "role": "Proposes prevention and preparation measures.",
+        "tasks": {
+          "1": "Propose proportionate measures (information, customer service, organisation)"
+        },
+        "may": "make proposals.",
+        "may_not": "send or execute anything, or guarantee that damage is prevented.",
+        "responsibility": "For appropriate proposals. Implemented only after human approval."
+      },
+      "governance": {
+        "role": "Independently checks the result for risks of AI use.",
+        "tasks": {
+          "1": "Check data quality, origin, uncertainty and data protection",
+          "2": "Check false alarms and traceability",
+          "3": "Report real blockers as BLOCKING"
+        },
+        "may": "only escalate (trigger a human review).",
+        "may_not": "remove a review or deny human oversight at SEVERE.",
+        "responsibility": "For uncovering blockers. The governance gate in the code decides."
+      },
+      "devils_advocate": {
+        "role": "Deliberately challenges the results so far.",
+        "tasks": {
+          "1": "Check the data basis, exaggeration and contradictions",
+          "2": "Keep correlation and causation apart",
+          "3": "Give a verdict"
+        },
+        "may": "object and thereby trigger a human review.",
+        "may_not": "change results.",
+        "responsibility": "For concrete, justified objections. Contradictions go to the human."
+      },
+      "orchestrator": {
+        "role": "Summarises the checked results.",
+        "tasks": {
+          "1": "Capture the goal of the analysis",
+          "2": "Place the region in context",
+          "3": "Summarise; name contradictions and uncertainties"
+        },
+        "may": "summarise.",
+        "may_not": "change levels or control the flow (routing, retries, gates).",
+        "responsibility": "For a correct overall picture. The human decides at the approval."
+      }
+    }
+  },
   "workflow": {
     "code_suffix": "(Code)",
     "summary_suffix": "(summary)",
