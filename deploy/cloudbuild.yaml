@@ -1,14 +1,12 @@
 # =============================================================================
 # Cloud Build pipeline — builds the app container, pushes it to Artifact
 # Registry (EU multi-region) and deploys a new revision to Cloud Run
-# (europe-west3). It does not grant public access: whether the service is
-# public is an IAM binding set once by hand (deploy/README.md, section 1.6).
+# (europe-west3). The service stays private (IAM authentication); open it
+# with `gcloud run services proxy` (deploy/README.md, section 1.7).
 # =============================================================================
 #
-# Trigger manually (the source upload goes to an EU bucket; without
-# --gcs-source-staging-dir gcloud creates gs://<PROJECT_ID>_cloudbuild in the US):
-#   gcloud builds submit --region=europe-west3 --config deploy/cloudbuild.yaml \
-#     --gcs-source-staging-dir=gs://<PROJECT_ID>-cloudbuild-eu/source .
+# Trigger manually:
+#   gcloud builds submit --region=europe-west3 --config deploy/cloudbuild.yaml .
 #
 # Or set up a trigger via the Console / Terraform so every push to main runs
 # this pipeline automatically.
@@ -31,19 +29,18 @@
 #                      tag images with ${BUILD_ID} instead.
 # ----------------------------------------------------------------------------
 substitutions:
-  # Artifact Registry location of the images: "europe" is Artifact Registry's
-  # EU multi-region (image host europe-docker.pkg.dev). Cloud Run accepts no
-  # multi-region, and Artifact Registry does not accept "eu".
-  _AR_LOCATION: europe
+  # Artifact Registry location of the images: "eu" is a multi-region, valid
+  # for Artifact Registry but not for Cloud Run.
+  _AR_LOCATION: eu
   # Cloud Run needs a single region.
-  _RUN_REGION: europe-west3
+  _RUN_REGION: eu
   # Artifact Registry Docker repository in ${_AR_LOCATION}.
-  _REPOSITORY: agentic-ai-engineering-hs-2026
+  _REPOSITORY: agentic-ai-engine-hs-2026
   # The image repository name. We do NOT include ${PROJECT_ID} here because
   # Cloud Build does not recursively expand built-in substitutions inside
   # other substitution values (without `options.dynamic_substitutions: true`).
   # Instead, ${PROJECT_ID} is referenced directly in each step / image entry.
-  _IMAGE_NAME: agentic-ai-engineering-hs-2026
+  _IMAGE_NAME: agentic-ai-engine-hs-2026
 
 
 # ----------------------------------------------------------------------------

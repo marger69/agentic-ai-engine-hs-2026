@@ -61,8 +61,8 @@ spec:
         # latency (useful while uvicorn + ADK import modules).
         run.googleapis.com/startup-cpu-boost: "true"
 
-        # CPU is only allocated while a request is in flight. Set to
-        # "true" if you need background tasks between requests (costs more).
+        # CPU is only allocated while a request (an open WebSocket counts as
+        # one) is in flight; no background work between requests.
         run.googleapis.com/cpu-throttling: "true"
 
         # Pin sessions to the same instance for the duration of a session
@@ -126,8 +126,7 @@ spec:
             - name: DEFAULT_LLM_MODEL
               value: gemini-3.5-flash
 
-            # Session backend: VERTEX on Cloud Run (auto-detected via
-            # K_SERVICE), but pinned explicitly here for clarity.
+            # Sessions persist in Agent Runtime (survive restarts and scale-out).
             - name: SESSION_BACKEND
               value: VERTEX
 
@@ -144,23 +143,19 @@ spec:
             - name: RAG_EMBEDDING_MODEL
               value: text-multilingual-embedding-002
 
-            # RAG corpus (only with RAG_ENABLED=true) — empty means the app reuses
-            # the corpus with its display name (agentic-ai-engineering-rag).
-            # Pin to projects/{id}/locations/{loc}/ragCorpora/{id} once stable.
+            # RAG corpus — empty: the app finds it by its display name
+            # (agentic-ai-engineering-rag).
             - name: RAG_CORPUS
               value: ""
 
-            # Agent Runtime — empty means the app reuses the runtime named
-            # agentic-ai-engineering-memory, or creates it if none exists.
+            # Agent Runtime — empty: the app finds it by its display name
+            # (agentic-ai-engineering-memory).
             - name: AGENT_ENGINE_ID
               value: ""
 
             # ── OpenTelemetry → Cloud Trace (OTLP, telemetry.googleapis.com) ─
-            # Needs the Telemetry API enabled and roles/cloudtrace.agent (or
-            # roles/telemetry.tracesWriter) on the runtime service account.
-            # Telemetry auto-enables on Cloud Run (K_SERVICE present), but
-            # being explicit makes the behaviour visible in `gcloud run
-            # services describe`.
+            # Every request is traced (ratio 1.0); the runtime account has
+            # roles/cloudtrace.agent. Trace storage: see deploy/README.md, 1.1.
             - name: OTEL_ENABLED
               value: "true"
             - name: OTEL_TRACES_SAMPLER_RATIO
