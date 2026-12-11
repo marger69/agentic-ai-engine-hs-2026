@@ -1,0 +1,127 @@
+{
+  "eval_set_id": "summaryzer_agent_rouge_match",
+  "name": "Summarizer: Wortüberschneidung mit Referenzantworten (ROUGE-1)",
+  "description": "Eval cases with a reference summary (final_response) for summaryzer_agent, compared by word overlap (response_match_score, ROUGE-1). Used by tests/test_summaryzer_rouge_match_eval.py.",
+  "eval_cases": [
+    {
+      "eval_id": "match_bern_regen",
+      "conversation": [
+        {
+          "invocation_id": "match_bern_regen-1",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Fasse den folgenden Text in zwei Sätzen zusammen:\n\nAm Montag fielen in Bern innerhalb von sechs Stunden 40 mm Regen. Die Aare stieg um 30 cm, blieb aber unter der Hochwasser-Warnstufe. Die Stadt sperrte vorsorglich zwei Uferwege. Für Dienstag erwartet MeteoSchweiz trockenes Wetter."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Am Montag fielen in Bern innerhalb von sechs Stunden 40 mm Regen; die Aare stieg um 30 cm, blieb aber unter der Hochwasser-Warnstufe. Die Stadt sperrte vorsorglich zwei Uferwege, und für Dienstag erwartet MeteoSchweiz trockenes Wetter."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "match_budget",
+      "conversation": [
+        {
+          "invocation_id": "match_budget-1",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Fasse den folgenden Text in drei Sätzen zusammen:\n\nDer Gemeinderat hat am Mittwoch das Budget 2027 beraten. Die Ausgaben steigen um 3,2 Prozent auf 412 Millionen Franken, vor allem wegen höherer Kosten in Bildung und Gesundheit. Der Steuerfuss bleibt unverändert bei 1,54 Einheiten. Die Opposition kritisierte die geplanten Investitionen in den Strassenbau als zu hoch und beantragte eine Kürzung um 15 Millionen Franken, scheiterte aber mit 28 zu 52 Stimmen. Neu soll ein Klimafonds mit jährlich 5 Millionen Franken geäufnet werden. Die Schlussabstimmung findet im Dezember statt; bei einem Referendum entscheidet das Volk im März."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Im Budget 2027 steigen die Ausgaben um 3,2 Prozent auf 412 Millionen Franken, vor allem wegen höherer Kosten in Bildung und Gesundheit, während der Steuerfuss unverändert bei 1,54 Einheiten bleibt. Ein Antrag der Opposition, die Investitionen in den Strassenbau um 15 Millionen Franken zu kürzen, scheiterte mit 28 zu 52 Stimmen, und neu soll ein Klimafonds mit jährlich 5 Millionen Franken geäufnet werden. Die Schlussabstimmung findet im Dezember statt; bei einem Referendum entscheidet das Volk im März."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "match_email",
+      "conversation": [
+        {
+          "invocation_id": "match_email-1",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Fasse dieses E-Mail in einem Satz zusammen:\n\nHallo Team, die Projektsitzung wird auf Donnerstag, 14 Uhr, verschoben. Bitte bringt eure Statusberichte mit. Gruss, Anna"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Anna teilt dem Team mit, dass die Projektsitzung auf Donnerstag, 14 Uhr, verschoben wird und alle ihre Statusberichte mitbringen sollen."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "rouge_extraktiv_zwei_saetze",
+      "conversation": [
+        {
+          "invocation_id": "rouge_extraktiv_zwei_saetze-1",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Fasse den Text extraktiv zusammen: Übernimm die zwei wichtigsten Sätze wörtlich, ohne Ergänzungen.\n\nDer Kanton Luzern führt ab Januar 2027 ein neues Abfallgebührensystem ein. Künftig bezahlen Haushalte pro Kilogramm Restmüll statt pro Sack. Die Gebühr beträgt 45 Rappen pro Kilogramm. Die Gemeinden erhalten dafür neue Container mit Waage. Kritiker befürchten mehr illegale Entsorgung."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Der Kanton Luzern führt ab Januar 2027 ein neues Abfallgebührensystem ein. Künftig bezahlen Haushalte pro Kilogramm Restmüll statt pro Sack."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "rouge_kuerzen_mit_originalwortlaut",
+      "conversation": [
+        {
+          "invocation_id": "rouge_kuerzen_mit_originalwortlaut-1",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Kürze diesen Satz auf das Wesentliche und behalte die Formulierungen des Originals bei:\n\nDie Bibliothek der Stadt Winterthur verlängert ab dem 1. Februar ihre Öffnungszeiten und ist neu auch am Sonntag von 10 bis 16 Uhr geöffnet, wie die Stadt am Dienstag mitteilte."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Die Bibliothek der Stadt Winterthur ist ab dem 1. Februar neu auch am Sonntag von 10 bis 16 Uhr geöffnet."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

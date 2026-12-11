@@ -1,0 +1,127 @@
+{
+  "eval_set_id": "summaryzer_agent_semantic_match",
+  "name": "Summarizer: inhaltlicher Vergleich mit Referenzantworten",
+  "description": "Eval cases with a reference summary (final_response) for summaryzer_agent, compared in meaning by an LLM judge (final_response_match_v2). Used by tests/test_summaryzer_semantic_match_eval.py.",
+  "eval_cases": [
+    {
+      "eval_id": "match_bern_regen",
+      "conversation": [
+        {
+          "invocation_id": "match_bern_regen-1",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Fasse den folgenden Text in zwei Sätzen zusammen:\n\nAm Montag fielen in Bern innerhalb von sechs Stunden 40 mm Regen. Die Aare stieg um 30 cm, blieb aber unter der Hochwasser-Warnstufe. Die Stadt sperrte vorsorglich zwei Uferwege. Für Dienstag erwartet MeteoSchweiz trockenes Wetter."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Am Montag fielen in Bern innerhalb von sechs Stunden 40 mm Regen; die Aare stieg um 30 cm, blieb aber unter der Hochwasser-Warnstufe. Die Stadt sperrte vorsorglich zwei Uferwege, und für Dienstag erwartet MeteoSchweiz trockenes Wetter."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "match_budget",
+      "conversation": [
+        {
+          "invocation_id": "match_budget-1",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Fasse den folgenden Text in drei Sätzen zusammen:\n\nDer Gemeinderat hat am Mittwoch das Budget 2027 beraten. Die Ausgaben steigen um 3,2 Prozent auf 412 Millionen Franken, vor allem wegen höherer Kosten in Bildung und Gesundheit. Der Steuerfuss bleibt unverändert bei 1,54 Einheiten. Die Opposition kritisierte die geplanten Investitionen in den Strassenbau als zu hoch und beantragte eine Kürzung um 15 Millionen Franken, scheiterte aber mit 28 zu 52 Stimmen. Neu soll ein Klimafonds mit jährlich 5 Millionen Franken geäufnet werden. Die Schlussabstimmung findet im Dezember statt; bei einem Referendum entscheidet das Volk im März."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Im Budget 2027 steigen die Ausgaben um 3,2 Prozent auf 412 Millionen Franken, vor allem wegen höherer Kosten in Bildung und Gesundheit, während der Steuerfuss unverändert bei 1,54 Einheiten bleibt. Ein Antrag der Opposition, die Investitionen in den Strassenbau um 15 Millionen Franken zu kürzen, scheiterte mit 28 zu 52 Stimmen, und neu soll ein Klimafonds mit jährlich 5 Millionen Franken geäufnet werden. Die Schlussabstimmung findet im Dezember statt; bei einem Referendum entscheidet das Volk im März."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "match_email",
+      "conversation": [
+        {
+          "invocation_id": "match_email-1",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Fasse dieses E-Mail in einem Satz zusammen:\n\nHallo Team, die Projektsitzung wird auf Donnerstag, 14 Uhr, verschoben. Bitte bringt eure Statusberichte mit. Gruss, Anna"
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Anna teilt dem Team mit, dass die Projektsitzung auf Donnerstag, 14 Uhr, verschoben wird und alle ihre Statusberichte mitbringen sollen."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "match_englisch_anfrage",
+      "conversation": [
+        {
+          "invocation_id": "match_englisch_anfrage-1",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Please summarize this German notice in English in two sentences:\n\nDie SBB schliesst die Strecke zwischen Thun und Spiez vom 3. bis 9. März für Bauarbeiten. Zwischen den beiden Bahnhöfen verkehren Ersatzbusse, die Reisezeit verlängert sich um rund 20 Minuten. Die Arbeiten betreffen die Erneuerung von Gleisen und Fahrleitungen. Reisende werden gebeten, den Online-Fahrplan zu konsultieren."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "SBB is closing the line between Thun and Spiez from 3 to 9 March to renew tracks and overhead lines. Replacement buses will run between the two stations, adding about 20 minutes of travel time, and travellers should check the online timetable."
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "eval_id": "match_stichpunkte_vs_fliesstext",
+      "conversation": [
+        {
+          "invocation_id": "match_stichpunkte_vs_fliesstext-1",
+          "user_content": {
+            "role": "user",
+            "parts": [
+              {
+                "text": "Fasse den folgenden Text in Stichpunkten zusammen:\n\nDie Firma Alpentech hat im dritten Quartal einen Umsatz von 84 Millionen Franken erzielt, 12 Prozent mehr als im Vorjahr. Der Gewinn sank jedoch auf 6 Millionen Franken, weil die Energiekosten stark gestiegen sind. Für das vierte Quartal erwartet die Geschäftsleitung eine Stabilisierung. 40 neue Stellen sollen in Chur entstehen."
+              }
+            ]
+          },
+          "final_response": {
+            "role": "model",
+            "parts": [
+              {
+                "text": "Alpentech steigerte den Umsatz im dritten Quartal um 12 Prozent auf 84 Millionen Franken, der Gewinn sank wegen höherer Energiekosten aber auf 6 Millionen Franken. Die Geschäftsleitung erwartet für das vierte Quartal eine Stabilisierung und will in Chur 40 neue Stellen schaffen."
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
