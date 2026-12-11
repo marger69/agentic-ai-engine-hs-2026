@@ -59,7 +59,7 @@ Services the app uses on Cloud Run:
 | Cloud Logging: logs of the app, Cloud Run, Cloud Build (`_Default` route) | `europe-west3` | Log bucket `eu-default` (30 days); the `_Default` sink routes there instead of the `global` bucket `_Default` |
 | Cloud Logging: audit logs (`_Required` route) | `global` | Cannot be changed for an existing project (Google-managed, 400 days); contains admin activity and system events, no app data |
 | Cloud Trace (`_Trace` observability bucket) | `us` until reprovisioned | Created automatically on the first deploy. Default for new observability buckets: `europe-west3` (`gcloud observability settings`). Moving it is a one-time *reprovision* that deletes the stored traces; alternatively `OTEL_ENABLED=false` in `service.yaml` |
-| RAG Engine (only with `RAG_ENABLED=true`) | **`us-central1`** (USA) | Deliberate: Serverless mode exists only there and has no fixed cost; an EU corpus needs Spanner mode at ≈ USD 90+/month. Off on Cloud Run (`service.yaml`) |
+| RAG Engine (`RAG_ENABLED=true`, also on Cloud Run) | **`us-central1`** (USA) | Deliberate: Serverless mode exists only there and has no fixed cost; an EU corpus needs Spanner mode at ≈ USD 90+/month. The Summarizer's search text goes there |
 
 > **Open (deferred on 2026-12-11):** the `_Trace` bucket of this project is still in `us`. Options: reprovision it once to `europe-west3` (deletes the stored traces, takes 4–5 hours; REST `projects.locations.buckets.reprovision` on `projects/<PROJECT_ID>/locations/us/buckets/_Trace`, the default location is already `europe-west3`), or set `OTEL_ENABLED=false` in `service.yaml` and redeploy, or leave it.
 
@@ -273,7 +273,9 @@ The service runs as `agentic-ai-runtime@PROJECT_ID.iam.gserviceaccount.com` (`se
 | `DEFAULT_AGENT_ID` | `greeting_agent` | Agent used when a new connection starts |
 | `DEFAULT_LLM_MODEL` | `gemini-3.5-flash` | Gemini model for agent LLM calls |
 | `SESSION_BACKEND` | `VERTEX` | Persistent sessions in Agent Runtime |
-| `RAG_ENABLED` | `false` | RAG Engine routes `/api/v1/rag/*`; off, they return 404 and no corpus is created |
+| `RAG_ENABLED` | `true` | RAG Engine: `rag_search` tool of the Summarizer and routes `/api/v1/rag/*`; `false` switches both off (404) |
+| `RAG_LOCATION` | `us-central1` | Region of the RAG Engine (Serverless mode only exists there) |
+| `RAG_EMBEDDING_MODEL` | `text-multilingual-embedding-002` | Embedding model of a corpus created by an import |
 | `RAG_CORPUS` | *(empty)* | RAG corpus resource name, used only with `RAG_ENABLED=true`; empty means the app reuses the corpus with its display name (only an import creates one) |
 | `AGENT_ENGINE_ID` | *(empty)* | Agent Runtime resource ID; empty means the app reuses the runtime named `agentic-ai-engineering-memory`, or creates it if none exists |
 | `OTEL_ENABLED` | `true` | Export traces to Cloud Trace |
@@ -285,4 +287,3 @@ The service runs as `agentic-ai-runtime@PROJECT_ID.iam.gserviceaccount.com` (`se
 |---|---|---|
 | `EMBEDDING_MODEL` | `gemini-embedding-2` | Embedding model for Memory Bank |
 | `EMBEDDING_LOCATION` | `eu` | Endpoint for the Memory Bank embedding model (EU multi-region) |
-| `RAG_EMBEDDING_MODEL` | `text-embedding-005` | Embedding model used when the RAG corpus is created |

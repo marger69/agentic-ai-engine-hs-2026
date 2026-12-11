@@ -75,7 +75,7 @@ ein Browser verbindet.
 | `GET /api/v1/artifacts`, `/artifacts/download` | Tab „Artefakte“ |
 | `GET /api/v1/memories` | Tab „Gedächtnis“ |
 | `GET/POST/DELETE /api/v1/rag/*` | Tab „RAG-Dokumente“ (404 ohne `RAG_ENABLED=true`) |
-| `GET /api/v1/knowledge`, `/knowledge/doc` | Tab „Wissen“ (OKF) |
+| `GET /api/v1/knowledge`, `/knowledge/doc` | Tab „OKF-Wissen“ |
 | `POST /api/v1/chat/translations` | Chat-Verlauf nach Sprachwechsel übersetzen |
 | `GET /api/v1/places/search` | Ortssuche (Weather Risk) |
 | `POST/GET /api/v1/weather-risk/...` | Weather-Risk-Workflow, u. a. `.../team/stream` als Server-Sent Events |

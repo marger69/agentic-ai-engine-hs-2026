@@ -121,13 +121,21 @@ spec:
             - name: SESSION_BACKEND
               value: VERTEX
 
-            # RAG Engine — off: /api/v1/rag/* return 404 and no corpus (no Spanner
-            # instance) is created. The knowledge base uses OKF (knowledge/) instead.
+            # RAG Engine — on: summaryzer_agent gets the rag_search tool and the
+            # "RAG-Dokumente" tab. Serverless mode in us-central1 (no fixed cost;
+            # search text leaves the EU). Reading/searching never creates a corpus,
+            # only an import does. Set "false" to switch it off (routes return 404).
             - name: RAG_ENABLED
-              value: "false"
+              value: "true"
+            # Region of the RAG Engine; Serverless mode exists only in us-central1.
+            - name: RAG_LOCATION
+              value: us-central1
+            # Embedding model of a corpus created by an import (German documents).
+            - name: RAG_EMBEDDING_MODEL
+              value: text-multilingual-embedding-002
 
             # RAG corpus (only with RAG_ENABLED=true) — empty means the app reuses
-            # the corpus with its display name, or creates one on first use.
+            # the corpus with its display name (agentic-ai-engineering-rag).
             # Pin to projects/{id}/locations/{loc}/ragCorpora/{id} once stable.
             - name: RAG_CORPUS
               value: ""

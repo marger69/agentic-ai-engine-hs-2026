@@ -24,7 +24,7 @@
     "artifacts": "Artifacts",
     "memory": "Memory",
     "rag": "RAG documents",
-    "knowledge": "Knowledge",
+    "knowledge": "OKF Knowledge",
     "knowledge_empty": "No entries found.",
     "knowledge_filter": "Filter …",
     "knowledge_related": "Related",
