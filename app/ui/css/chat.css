@@ -421,6 +421,172 @@ header .status .dot.connected { background: #22c55e; }
   margin-top: 2px;
 }
 
+/* ── Knowledge base (OKF) ────────────────────────────────── */
+.knowledge-search-bar {
+  padding: 8px 14px 0;
+}
+
+.knowledge-search-bar input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+.knowledge-list {
+  padding: 8px 14px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.knowledge-empty {
+  padding: 16px 14px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.knowledge-area-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  padding: 4px 4px 2px;
+}
+
+.knowledge-count {
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.knowledge-item {
+  border-radius: 10px;
+  padding: 8px 10px;
+  transition: background 0.15s;
+}
+
+.knowledge-item:hover,
+.knowledge-item.open {
+  background: var(--bg);
+}
+
+.knowledge-head {
+  all: unset;
+  cursor: pointer;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+}
+
+.knowledge-head:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.knowledge-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.knowledge-status {
+  font-size: 0.66rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.knowledge-status.status-stable {
+  border-color: #3a9d5d;
+  color: #3a9d5d;
+}
+
+.knowledge-status.status-deprecated {
+  border-color: #c0563f;
+  color: #c0563f;
+}
+
+.knowledge-desc {
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.knowledge-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.knowledge-body h1,
+.knowledge-body h2,
+.knowledge-body h3 {
+  font-size: 0.86rem;
+  margin: 10px 0 4px;
+}
+
+.knowledge-body p,
+.knowledge-body ul,
+.knowledge-body ol {
+  margin: 4px 0;
+}
+
+.knowledge-body ul,
+.knowledge-body ol {
+  padding-left: 18px;
+}
+
+.knowledge-body .knowledge-internal {
+  text-decoration: underline dotted;
+}
+
+.knowledge-related {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.knowledge-chip {
+  font: inherit;
+  cursor: pointer;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text);
+}
+
+.knowledge-chip:hover {
+  background: var(--border);
+}
+
+.knowledge-meta {
+  margin-top: 8px;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
 /* ── RAG documents list ──────────────────────────────────── */
 .rag-import-bar {
   display: flex;

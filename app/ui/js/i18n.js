@@ -290,7 +290,7 @@ const I18n = (function () {
   async function init() {
     const loaded = await Promise.all(SUPPORTED.map(async (lang) => {
       try {
-        const response = await fetch("/static/i18n/locales/" + lang + ".json");
+        const response = await fetch("/static/i18n/locales/" + lang + ".json", { cache: "no-cache" });
         return [lang, response.ok ? await response.json() : {}];
       } catch (_) {
         return [lang, {}];

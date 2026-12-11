@@ -46,6 +46,7 @@ AGENT_REGISTRY: dict[str, dict] = {
         "documents": True,
         "has_artifacts": True,  # uploads and saved documents in the Artifacts tab
         "has_memory": True,  # Memory Bank: saves only on request ("Merk dir das")
+        "has_knowledge": True,  # OKF knowledge base (knowledge/) in the Knowledge tab
     },
     "summary_review_agent": {
         "agent": summary_review_agent,
@@ -58,6 +59,7 @@ AGENT_REGISTRY: dict[str, dict] = {
         "icon": "🧐",
         "documents": True,
         "has_artifacts": True,
+        "has_knowledge": True,
         "stream_authors": [SUMMARY_REVIEW_WORKFLOW],
         "greeting": (
             "Füge einen Text ein oder lade eine TXT-, MD- oder PDF-Datei hoch. "
@@ -110,7 +112,7 @@ def list_agents() -> list[dict]:
     """Return metadata for all registered agents (for the UI).
 
     The UI also understands the optional flags ``has_artifacts``,
-    ``has_memory`` and ``has_rag``; when set to True it shows the
+    ``has_memory``, ``has_rag`` and ``has_knowledge``; when set to True it shows the
     corresponding panel for that agent.
     """
     return [
@@ -126,6 +128,7 @@ def list_agents() -> list[dict]:
             "has_artifacts": bool(meta.get("has_artifacts")),
             "has_memory": bool(meta.get("has_memory")),
             "has_rag": bool(meta.get("has_rag")),
+            "has_knowledge": bool(meta.get("has_knowledge")),
         }
         for agent_id, meta in AGENT_REGISTRY.items()
     ]

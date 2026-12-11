@@ -28,6 +28,10 @@ const panelArtifacts  = document.getElementById("panel-artifacts");
 const panelMemory     = document.getElementById("panel-memory");
 const panelRag        = document.getElementById("panel-rag");
 const ragTabBtn       = document.getElementById("rag-tab-btn");
+const knowledgeTabBtn = document.getElementById("knowledge-tab-btn");
+const panelKnowledge  = document.getElementById("panel-knowledge");
+const knowledgeListEl = document.getElementById("knowledge-list");
+const knowledgeFilter = document.getElementById("knowledge-filter");
 const artifactListEl  = document.getElementById("artifact-list");
 const memoryListEl    = document.getElementById("memory-list");
 const ragFileListEl   = document.getElementById("rag-file-list");
@@ -195,7 +199,10 @@ function highlightAgent(agentId) {
     ragTabBtn.style.display = "none";
   }
 
-  // Update current-agent badges in Artifacts / Memory / RAG panels
+  // Show / hide Knowledge (OKF) tab based on agent capabilities
+  knowledgeTabBtn.style.display = (agentMeta && agentMeta.has_knowledge) ? "" : "none";
+
+  // Update current-agent badges in Artifacts / Memory / RAG / Knowledge panels
   var badgeHtml = agentMeta
     ? '<span class="badge-icon">' + agentMeta.icon + '</span>' +
       '<span class="badge-label">' + escapeHtml(agentName(agentMeta)) + '</span>'
@@ -203,6 +210,7 @@ function highlightAgent(agentId) {
   document.getElementById('artifact-agent-badge').innerHTML = badgeHtml;
   document.getElementById('memory-agent-badge').innerHTML   = badgeHtml;
   document.getElementById('rag-agent-badge').innerHTML      = badgeHtml;
+  document.getElementById('knowledge-agent-badge').innerHTML = badgeHtml;
 
   // If current panel's tab is now hidden, fall back to agents
   var activeTab = document.querySelector(".sidebar-nav-btn.active");
@@ -221,10 +229,12 @@ function switchSidebarTab(tab) {
   panelArtifacts.style.display = (tab === "artifacts") ? "" : "none";
   panelMemory.style.display    = (tab === "memory")    ? "" : "none";
   panelRag.style.display       = (tab === "rag")       ? "" : "none";
+  panelKnowledge.style.display = (tab === "knowledge") ? "" : "none";
 
   if (tab === "artifacts") loadArtifacts();
   if (tab === "memory")    loadMemories();
   if (tab === "rag")       loadRagFiles();
+  if (tab === "knowledge") loadKnowledge();
 }
 
 // ── Artifact listing ────────────────────────────────────────
@@ -309,6 +319,120 @@ function formatTimestamp(iso) {
   } catch (e) {
     return iso;
   }
+}
+
+// ── Knowledge base (OKF) ────────────────────────────────────────────
+// Read-only view of knowledge/: the team rules the Summarizer reads with okf_search/okf_read.
+
+var knowledgeData = null;       // {bundle, areas} from /api/v1/knowledge, loaded once
+var knowledgeOpenId = null;     // concept whose body is expanded
+var knowledgeDocs = {};         // doc_id -> /api/v1/knowledge/doc response
+
+async function loadKnowledge() {
+  if (knowledgeData) { renderKnowledge(); return; }
+  try {
+    var resp = await fetch("/api/v1/knowledge");
+    knowledgeData = await resp.json();
+  } catch (e) {
+    console.error("Failed to load knowledge base:", e);
+    knowledgeData = null;
+  }
+  renderKnowledge();
+}
+
+function knowledgeMatches(c, needle) {
+  if (!needle) return true;
+  var hay = [c.title, c.description, c.id, (c.tags || []).join(" ")].join(" ").toLowerCase();
+  return needle.split(/\s+/).every(function (w) { return hay.indexOf(w) !== -1; });
+}
+
+function renderKnowledge() {
+  knowledgeListEl.innerHTML = "";
+  var areas = (knowledgeData && knowledgeData.areas) || [];
+  var needle = (knowledgeFilter.value || "").trim().toLowerCase();
+  var shown = 0;
+  areas.forEach(function (area) {
+    var concepts = area.concepts.filter(function (c) { return knowledgeMatches(c, needle); });
+    if (concepts.length === 0) return;
+    var group = document.createElement("div");
+    group.className = "knowledge-area";
+    group.innerHTML = '<div class="knowledge-area-title">' + escapeHtml(area.title) +
+      ' <span class="knowledge-count">' + concepts.length + '</span></div>';
+    concepts.forEach(function (c) {
+      shown++;
+      var item = document.createElement("div");
+      item.className = "knowledge-item" + (c.id === knowledgeOpenId ? " open" : "");
+      item.innerHTML =
+        '<button class="knowledge-head" type="button" title="' + escapeHtml(c.id) + '">' +
+          '<span class="knowledge-title">' + escapeHtml(c.title) + '</span>' +
+          (c.status ? '<span class="knowledge-status status-' + escapeHtml(c.status) + '">' + escapeHtml(c.status) + '</span>' : '') +
+        '</button>' +
+        '<div class="knowledge-desc">' + escapeHtml(c.description || "") + '</div>';
+      item.querySelector(".knowledge-head").addEventListener("click", function () { toggleKnowledgeDoc(c.id); });
+      if (c.id === knowledgeOpenId) item.appendChild(knowledgeBody(c.id));
+      group.appendChild(item);
+    });
+    knowledgeListEl.appendChild(group);
+  });
+  if (shown === 0) {
+    knowledgeListEl.innerHTML = '<p class="knowledge-empty" data-i18n="sidebar.knowledge_empty">' + escapeHtml(I18n.t("sidebar.knowledge_empty")) + '</p>';
+  }
+}
+
+function knowledgeBody(docId) {
+  var box = document.createElement("div");
+  box.className = "knowledge-body";
+  var doc = knowledgeDocs[docId];
+  if (!doc) {
+    box.textContent = "…";
+    return box;
+  }
+  // Footnotes ([^id] and "[^id]: text") are not part of marked: show them as [id].
+  var body = (doc.body || "").replace(/\[\^([^\]\s]+)\]/g, "<sup>[$1]</sup>");
+  // Source lines are wrapped at ~95 chars: no breaks:true here, unlike chat messages.
+  box.innerHTML = (typeof marked !== "undefined" && marked.parse) ? marked.parse(body) : escapeHtml(body);
+  // Relative links inside the bundle can't be opened as pages: drop their href.
+  box.querySelectorAll("a").forEach(function (a) {
+    var href = a.getAttribute("href") || "";
+    if (!/^https?:/i.test(href)) { a.removeAttribute("href"); a.classList.add("knowledge-internal"); }
+    else { a.target = "_blank"; a.rel = "noopener"; }
+  });
+  if (doc.related && doc.related.length) {
+    var rel = document.createElement("div");
+    rel.className = "knowledge-related";
+    rel.innerHTML = '<span>' + escapeHtml(I18n.t("sidebar.knowledge_related")) + ':</span>';
+    doc.related.forEach(function (r) {
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "knowledge-chip";
+      chip.title = r.link_type;
+      chip.textContent = r.title;
+      chip.addEventListener("click", function () { knowledgeFilter.value = ""; toggleKnowledgeDoc(r.id, true); });
+      rel.appendChild(chip);
+    });
+    box.appendChild(rel);
+  }
+  var meta = document.createElement("div");
+  meta.className = "knowledge-meta";
+  meta.textContent = doc.path + " · " + doc.version;
+  box.appendChild(meta);
+  return box;
+}
+
+async function toggleKnowledgeDoc(docId, forceOpen) {
+  knowledgeOpenId = (knowledgeOpenId === docId && !forceOpen) ? null : docId;
+  renderKnowledge();
+  if (knowledgeOpenId && !knowledgeDocs[docId]) {
+    try {
+      var resp = await fetch("/api/v1/knowledge/doc?doc_id=" + encodeURIComponent(docId));
+      if (resp.ok) knowledgeDocs[docId] = await resp.json();
+    } catch (e) {
+      console.error("Failed to load knowledge doc:", e);
+    }
+    renderKnowledge();
+  }
+  var open = knowledgeListEl.querySelector(".knowledge-item.open");
+  if (open) open.scrollIntoView({ block: "nearest" });
 }
 
 // ── RAG file management ──────────────────────────────────────────────

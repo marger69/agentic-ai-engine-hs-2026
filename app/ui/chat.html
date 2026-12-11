@@ -42,6 +42,9 @@
         <button class="sidebar-nav-btn" data-tab="memory" id="memory-tab-btn" onclick="switchSidebarTab('memory')" style="display:none" data-i18n-title="sidebar.memory">
           <span class="nav-icon">🧠</span><span class="nav-label" data-i18n="sidebar.memory">Memory</span>
         </button>
+        <button class="sidebar-nav-btn" data-tab="knowledge" id="knowledge-tab-btn" onclick="switchSidebarTab('knowledge')" style="display:none" data-i18n-title="sidebar.knowledge">
+          <span class="nav-icon">📚</span><span class="nav-label" data-i18n="sidebar.knowledge">Knowledge</span>
+        </button>
         <button class="sidebar-nav-btn" data-tab="rag" id="rag-tab-btn" onclick="switchSidebarTab('rag')" style="display:none" data-i18n-title="sidebar.rag">
           <span class="nav-icon">🗂️</span><span class="nav-label" data-i18n="sidebar.rag">RAG Docs</span>
         </button>
@@ -64,6 +67,16 @@
         <div class="current-agent-badge" id="memory-agent-badge"></div>
         <div id="memory-list" class="memory-list">
           <p class="memory-empty" data-i18n="sidebar.memory_empty"></p>
+        </div>
+      </div>
+
+      <div class="sidebar-panel" id="panel-knowledge" style="display:none">
+        <div class="current-agent-badge" id="knowledge-agent-badge"></div>
+        <div class="knowledge-search-bar">
+          <input type="search" id="knowledge-filter" data-i18n-placeholder="sidebar.knowledge_filter" placeholder="Filter" oninput="renderKnowledge()" />
+        </div>
+        <div id="knowledge-list" class="knowledge-list">
+          <p class="knowledge-empty" data-i18n="sidebar.knowledge_empty"></p>
         </div>
       </div>
 
