@@ -123,7 +123,7 @@ async def get_memories(
 
 
 def require_rag_enabled() -> None:
-    """404 unless ``RAG_ENABLED=true``: the first RAG call would create a billed corpus."""
+    """404 unless ``RAG_ENABLED=true``: keeps the RAG API (and its costs) off by default."""
     if not config.RAG_ENABLED:
         raise HTTPException(status_code=404, detail="RAG engine disabled (set RAG_ENABLED=true)")
 

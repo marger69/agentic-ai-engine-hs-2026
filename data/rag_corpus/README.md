@@ -51,11 +51,16 @@ Beispielfragen: «Warum startete der Pilot später?», «Wie hoch ist die Strafe
 
 ```powershell
 # zeigt nur an, was passieren würde (kein Cloud-Aufruf)
-.\.venv\Scripts\python.exe scripts\rag_import_sample_corpus.py --dry-run
-# lädt nach gs://<GOOGLE_CLOUD_STORAGE_BUCKET>/rag-corpus/ hoch und importiert
-.\.venv\Scripts\python.exe scripts\rag_import_sample_corpus.py
+.\.venv\Scripts\python.exe scripts\rag_import_sample_corpus.py --dry-run --direct
+# lädt jede Datei direkt ins bestehende Korpus (fehlende Dateien; vorhandene werden übersprungen)
+.\.venv\Scripts\python.exe scripts\rag_import_sample_corpus.py --direct
+# nur beim ersten Mal: legt das Korpus zusätzlich an
+.\.venv\Scripts\python.exe scripts\rag_import_sample_corpus.py --create-corpus --direct
 ```
 
-Der Import braucht `RAG_ENABLED=true`. Gibt es noch kein Korpus, legt ihn der erste Import an:
-**Im Spanner-Modus kostet das, auch ohne Abfragen.** Siehe README, Abschnitt «Vertex AI RAG Engine».
+Der Import braucht `RAG_ENABLED=true`. Ohne Korpus bricht das Skript ab, ausser mit
+`--create-corpus`. Dieses Projekt nutzt den Serverless-Modus in `us-central1` (`RAG_LOCATION`),
+der ohne Abfragen nur die Vektorspeicherung kostet; **im Spanner-Modus kostet ein Korpus auch ohne
+Abfragen die ganze Instanz.** Ohne `--direct` geht der Import über Cloud Storage und braucht
+Leserechte des RAG-Service-Agents auf den Bucket. Siehe README, Abschnitt «Vertex AI RAG Engine».
 Diese `README.md` selbst wird nicht importiert.

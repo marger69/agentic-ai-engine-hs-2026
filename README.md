@@ -250,7 +250,7 @@ pieces are the weather MCP server, the critique agent (A2A) and the Google Cloud
 
 ```mermaid
 flowchart LR
-  UI["Browser chat UI<br/>chat.html, WebSocket /ws"] --> API["FastAPI<br/>agentic_ai_main.py"]
+  UI["Browser chat UI<br/>chat.html, WebSocket /api/v1/ws/chat"] --> API["FastAPI<br/>agentic_ai_main.py"]
   API --> H["AgentTeamHandler<br/>one ADK Runner per agent"]
   H --> REG{{"Agent registry<br/>agent_registry.py"}}
   REG --> G["greeting_agent"]
@@ -292,6 +292,7 @@ Where data lives and how long it survives:
 
 Details: [State and session](#state-and-session--implemented),
 [Memory Bank](#memory-bank-long-term-memory--implemented),
+[docs/backend_architecture.md](docs/backend_architecture.md) (FastAPI, WebSocket protocol),
 [docs/artifact_service.md](docs/artifact_service.md),
 [docs/a2a_overview.md](docs/a2a_overview.md),
 [Wissensbasis](#wissensbasis-warum-okf-statt-vertex-ai-rag-engine--implemented),
@@ -1484,7 +1485,7 @@ Chunking ist unnötig.
 | **Infrastruktur** | Markdown-Dateien im Repo und im Image; nichts zu provisionieren | Korpus pro Region, `RagEngineConfig` für das Projekt, Spanner-Instanz oder Vector Search, IAM |
 | **Nachvollziehbarkeit** | Jede Antwort nennt `doc_id`, Pfad und Version; die Rangfolge ist deterministisch, Treffer lassen sich in der Datei nachlesen | Chunks mit Ähnlichkeitswert; warum ein Chunk gewinnt, lässt sich kaum erklären |
 | **Pflege, Versionierung** | Git (Diff, Review, PR), `log.md`, `generated`/`verified`/`status`, Validator `python -m okf.validate` | Nach jeder Änderung neu importieren; Versionierung und Review ausserhalb des Korpus |
-| **Portabilität** | Offener Standard (Markdown + YAML), läuft offline und mit jedem Agent-Framework | An Google Cloud und eine Region gebunden; der *Serverless*-Modus ist Preview und nur in `us-central1` verfügbar, dieses Projekt läuft in `europe-west3`/`-west6` |
+| **Portabilität** | Offener Standard (Markdown + YAML), läuft offline und mit jedem Agent-Framework | An Google Cloud und eine Region gebunden; der *Serverless*-Modus ist Preview und nur in `us-central1` verfügbar. Dieses Projekt läuft in `europe-west3`/`-west6`, nur die RAG Engine in `us-central1` (`RAG_LOCATION`) |
 | **Retrieval-Qualität** | Stichwortsuche mit IDF, Feldgewichten, Teilwörtern und leichtem Stemming: stark bei klaren Fachwörtern, schwach bei Synonymen und Umschreibungen | Semantische Suche findet Umschreibungen und skaliert auf grosse Korpora; Chunking kann Zusammenhänge zerschneiden |
 | **ADK-Aufwand** | Eigener `BaseToolset` (rund 1'200 Zeilen inklusive Loader und Validator), 81 Unit-Tests ohne Cloud | Fertiges Tool `VertexAiRagRetrieval` (`google.adk.tools.retrieval`); Aufwand bei Korpus, Import und Kostenkontrolle |
 
@@ -1504,7 +1505,8 @@ stoppt.
 > laufenden Spanner-Instanz. Deshalb ist die RAG Engine hinter dem Flag `RAG_ENABLED` (Standard
 > `false`): Die Routen antworten mit 404, und der Handler ruft die RAG-API nie auf. Auch mit dem
 > Flag legt nur ein Import ein Korpus an, nie das Öffnen des Sidebar-Tabs oder eine Suche. Für
-> das Dokumentarchiv des Summarizers ergänzt die RAG Engine OKF, siehe
+> das Dokumentarchiv des Summarizers ergänzt die RAG Engine OKF; dieses Projekt nutzt dafür den
+> Serverless-Modus ohne Spanner-Instanz, siehe
 > [Vertex AI RAG Engine](#vertex-ai-rag-engine--implemented).
 
 **Was wir aufgeben.** Die Suche versteht keine Umschreibungen. „Qualitätskriterien" findet nur
@@ -1597,6 +1599,10 @@ in den USA; für den fiktiven Beispielkorpus ist das unkritisch. Einmalige Einri
 `gs://<GOOGLE_CLOUD_STORAGE_BUCKET>/rag-corpus/` und importiert von dort; dafür braucht der
 RAG-Service-Agent (`service-<Projektnummer>@gcp-sa-vertex-rag.iam.gserviceaccount.com`)
 Leserechte auf den Bucket, sonst meldet die API irreführend „Bucket … does not belong to project“.
+Das gilt auch für das Import-Feld im Tab „RAG-Dokumente“ (`POST /api/v1/rag/import` mit
+`gs://`-URIs). In diesem Projekt hat der Service-Agent diese Rechte noch nicht; Importe laufen
+deshalb vorerst über `--direct`. Freigabe:
+`gcloud storage buckets add-iam-policy-binding gs://<BUCKET> --member=serviceAccount:service-<Projektnummer>@gcp-sa-vertex-rag.iam.gserviceaccount.com --role=roles/storage.objectViewer`.
 
 Das Skript überspringt Dateien, die schon im Korpus sind. Ein zweiter Lauf lädt also nur nach,
 was fehlt (z. B. nach einem Verbindungsabbruch). Das Embedding-Modell lässt sich nur beim Anlegen
