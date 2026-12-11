@@ -290,6 +290,13 @@ Where data lives and how long it survives:
 | `knowledge/` | everyone, read-only | it is part of the repository | team rules for summaries |
 | Weather risk store | one analysis | restarts (SQLite or Cloud Storage) | workflow state and audit trail |
 
+**Regions.** Gemini, Agent Runtime, Cloud Run, the build, the buckets and the logs are in
+`europe-west3` (Frankfurt), container images in the EU multi-region. Exceptions: the optional
+RAG Engine is in `us-central1`, because its Serverless mode exists only there (see
+[Vertex AI RAG Engine](#vertex-ai-rag-engine--implemented)); the Google-managed audit logs are
+`global`; the trace storage is in `us` until it is reprovisioned. Full table:
+[deploy/README.md](deploy/README.md#11-architecture).
+
 Details: [State and session](#state-and-session--implemented),
 [Memory Bank](#memory-bank-long-term-memory--implemented),
 [docs/backend_architecture.md](docs/backend_architecture.md) (FastAPI, WebSocket protocol),

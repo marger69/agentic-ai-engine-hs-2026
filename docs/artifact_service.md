@@ -25,9 +25,11 @@ In diesem Projekt:
 bash scripts/setup_artifact_bucket.sh      # Git Bash / Linux / macOS, aus dem Repo-Root
 ```
 
-Das Skript (wiederholbar) legt `gs://<projekt-id>-agent-artifacts` an:
+Das Skript (wiederholbar) legt `gs://<projekt-id>-agent-artifacts-eu` an:
 
-- Region `europe-west6` (Zürich), Storage-Klasse `STANDARD`
+- Region `europe-west3` (Frankfurt, EU), Storage-Klasse `STANDARD`. Bis 2026-12-11 lag der
+  Bucket als `<projekt-id>-agent-artifacts` in `europe-west6` (Zürich); ein Bucket kann die
+  Region nicht wechseln, daher der neue Name
 - Uniform bucket-level access, Public Access Prevention `enforced`
 - **Soft Delete aus** (sonst werden gelöschte Objekte 7 Tage weiter verrechnet)
 - Lifecycle: Objekte werden nach **30 Tagen** gelöscht (`deploy/artifact_bucket_lifecycle.json`)
@@ -57,7 +59,7 @@ gcloud storage ls -r gs://<bucket>/
 
 Der Bucket-Name kommt nur aus der Umgebung, Credentials nur aus ADC
 (`gcloud auth application-default login` lokal, Service-Account auf Cloud Run).
-`deploy/service.yaml` setzt `ARTIFACT_SERVICE=gcs` und `ARTIFACT_BUCKET=PROJECT_ID-agent-artifacts`.
+`deploy/service.yaml` setzt `ARTIFACT_SERVICE=gcs` und `ARTIFACT_BUCKET=PROJECT_ID-agent-artifacts-eu`.
 Unit-Tests laufen immer mit `memory` (`tests/conftest.py`).
 
 Code: `create_artifact_service()` und `ArtifactServiceHandler` in
@@ -157,7 +159,7 @@ ignoriert).
 
 ## 8. Kosten
 
-- Speicher: Standard in europe-west6, Dokumente meist 1–50 KB; durch den 30-Tage-Lifecycle
+- Speicher: Standard in europe-west3, Dokumente meist 1–50 KB; durch den 30-Tage-Lifecycle
   bleibt der Bestand klein. Kein Soft Delete.
 - Operationen: pro Speichern 1 List + 1 Upload, pro `list_documents` 2 Lists + 1 Lesezugriff pro
   Dokument, pro `load_document` 2 Lists + 2 Lesezugriffe. Keine GCS-Aufrufe in LLM-Anfragen

@@ -1,11 +1,14 @@
 # =============================================================================
 # Cloud Build pipeline — builds the app container, pushes it to Artifact
-# Registry (europe-west3), deploys a new revision to Cloud Run, and allows
-# public (unauthenticated) access to the service.
+# Registry (EU multi-region) and deploys a new revision to Cloud Run
+# (europe-west3). It does not grant public access: whether the service is
+# public is an IAM binding set once by hand (deploy/README.md, section 1.6).
 # =============================================================================
 #
-# Trigger manually:
-#   gcloud builds submit --region=europe-west3 --config deploy/cloudbuild.yaml .
+# Trigger manually (the source upload goes to an EU bucket; without
+# --gcs-source-staging-dir gcloud creates gs://<PROJECT_ID>_cloudbuild in the US):
+#   gcloud builds submit --region=europe-west3 --config deploy/cloudbuild.yaml \
+#     --gcs-source-staging-dir=gs://<PROJECT_ID>-cloudbuild-eu/source .
 #
 # Or set up a trigger via the Console / Terraform so every push to main runs
 # this pipeline automatically.
@@ -28,14 +31,19 @@
 #                      tag images with ${BUILD_ID} instead.
 # ----------------------------------------------------------------------------
 substitutions:
-  _REGION: europe-west3
-  # Artifact Registry Docker repository in ${_REGION}.
-  _REPOSITORY: agentic-ai-engineering
+  # Artifact Registry location of the images: "europe" is Artifact Registry's
+  # EU multi-region (image host europe-docker.pkg.dev). Cloud Run accepts no
+  # multi-region, and Artifact Registry does not accept "eu".
+  _AR_LOCATION: europe
+  # Cloud Run needs a single region.
+  _RUN_REGION: europe-west3
+  # Artifact Registry Docker repository in ${_AR_LOCATION}.
+  _REPOSITORY: agentic-ai-engineering-hs-2026
   # The image repository name. We do NOT include ${PROJECT_ID} here because
   # Cloud Build does not recursively expand built-in substitutions inside
   # other substitution values (without `options.dynamic_substitutions: true`).
   # Instead, ${PROJECT_ID} is referenced directly in each step / image entry.
-  _IMAGE_NAME: agentic-ai-engineering
+  _IMAGE_NAME: agentic-ai-engineering-hs-2026
 
 
 # ----------------------------------------------------------------------------
@@ -51,9 +59,9 @@ steps:
     args:
       - "build"
       - "-t"
-      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:${BUILD_ID}"
+      - "${_AR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:${BUILD_ID}"
       - "-t"
-      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:latest"
+      - "${_AR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:latest"
       - "-f"
       - "deploy/Dockerfile"
       - "."
@@ -64,12 +72,13 @@ steps:
     args:
       - "push"
       - "--all-tags"
-      - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}"
+      - "${_AR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}"
 
   # ── 3. Deploy a new Cloud Run revision ────────────────────────────────────
-  # `service.yaml` is templated with `PROJECT_ID` and `:latest` placeholders;
-  # we substitute the real values here so the revision is pinned to the exact
-  # image built in step 1 (immutable, reproducible rollouts).
+  # `service.yaml` is templated with the `PROJECT_ID` placeholder; we fill it
+  # in and replace the whole `image:` line with the image built in step 1
+  # (BUILD_ID tag), so the revision is pinned to exactly that image
+  # (immutable, reproducible rollouts) whatever registry path the file names.
   #
   # Note the doubled `$$` below: Cloud Build first interpolates its own
   # ${...} substitutions in this string, then bash receives literal `$VAR`
@@ -79,34 +88,21 @@ steps:
     entrypoint: "bash"
     env:
       - "PROJECT_ID=${PROJECT_ID}"
-      - "BUILD_ID=${BUILD_ID}"
-      - "REGION=${_REGION}"
+      - "IMAGE=${_AR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:${BUILD_ID}"
+      - "REGION=${_RUN_REGION}"
     args:
       - "-c"
       - |
         set -euo pipefail
         sed -e "s|PROJECT_ID|$$PROJECT_ID|g" \
-            -e "s|:latest|:$$BUILD_ID|g" \
+            -e "s|image: .*|image: $$IMAGE|" \
             deploy/service.yaml > /tmp/service.yaml
+        grep -q "image: $$IMAGE" /tmp/service.yaml
         gcloud run services replace /tmp/service.yaml \
           --region "$$REGION"
 
-  # ── 4. Allow public access ────────────────────────────────────────────────
-  # Cloud Run requires IAM authentication by default and answers 403
-  # Forbidden otherwise. Granting `allUsers` the invoker role makes the chat
-  # UI reachable without login. Anyone with the URL can then use the agents
-  # (and your Gemini quota). The binding is idempotent, so re-running it on
-  # every deploy is harmless. Delete this step to keep the service private.
-  # Requires roles/run.admin for the Cloud Build service account (see above).
-  - name: "gcr.io/cloud-builders/gcloud"
-    args:
-      - "run"
-      - "services"
-      - "add-iam-policy-binding"
-      - "agentic-ai-engineering"
-      - "--region=${_REGION}"
-      - "--member=allUsers"
-      - "--role=roles/run.invoker"
+  # No public access step: the service stays private (IAM). To open it to
+  # everyone, see deploy/README.md, section 1.6 (allUsers → run.invoker).
 
 # ----------------------------------------------------------------------------
 # Declared output images.
@@ -115,5 +111,5 @@ steps:
 # and for the build summary in the Cloud Console.
 # ----------------------------------------------------------------------------
 images:
-  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:${BUILD_ID}"
-  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:latest"
+  - "${_AR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:${BUILD_ID}"
+  - "${_AR_LOCATION}-docker.pkg.dev/${PROJECT_ID}/${_REPOSITORY}/${_IMAGE_NAME}:latest"

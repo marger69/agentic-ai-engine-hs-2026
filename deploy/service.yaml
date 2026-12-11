@@ -5,13 +5,13 @@
 #   gcloud run services replace deploy/service.yaml --region europe-west3
 #
 # Cloud Build does this automatically via deploy/cloudbuild.yaml (it rewrites
-# the PROJECT_ID placeholder and the `:latest` tag to the immutable BUILD_ID).
+# the PROJECT_ID placeholder and replaces the image line with the image of the
+# build, tagged with the immutable BUILD_ID).
 #
-# Public access (allUsers → roles/run.invoker) is not part of this file: IAM
-# bindings are set separately. Cloud Build grants it on every deploy; after a
-# manual `replace`, grant it once:
-#   gcloud run services add-iam-policy-binding agentic-ai-engineering \
-#     --region=europe-west3 --member=allUsers --role=roles/run.invoker
+# The service is private: Cloud Run requires IAM authentication. Open it with
+#   gcloud run services proxy agentic-ai-engineering --region europe-west3 --port 8080
+# Public access (allUsers → roles/run.invoker) is not part of this file and is
+# not granted by Cloud Build; see deploy/README.md, section 1.6.
 # =============================================================================
 
 apiVersion: serving.knative.dev/v1
@@ -67,14 +67,14 @@ spec:
       # Per-request timeout (seconds). LLM calls can be slow; allow 5 min.
       timeoutSeconds: 300
 
-      # The runtime service account. Defaults to the Compute Engine SA if
-      # omitted — uncomment and replace once you create a dedicated one.
-      # serviceAccountName: agentic-ai-runtime@PROJECT_ID.iam.gserviceaccount.com
+      # Dedicated runtime service account with only the roles the app needs
+      # (Agent Platform, Cloud Storage, logging, traces); see scripts/setup_iam.sh.
+      serviceAccountName: agentic-ai-runtime@PROJECT_ID.iam.gserviceaccount.com
 
       containers:
         # ── Main application container ────────────────────────────────────
         - name: app
-          image: europe-west3-docker.pkg.dev/PROJECT_ID/agentic-ai-engineering/agentic-ai-engineering:latest
+          image: europe-docker.pkg.dev/PROJECT_ID/agentic-ai-engineering-hs-2026/agentic-ai-engineering-hs-2026:latest
 
           ports:
             - name: http1
@@ -93,12 +93,12 @@ spec:
             - name: GOOGLE_CLOUD_LOCATION
               value: europe-west3
             - name: GOOGLE_CLOUD_STORAGE_BUCKET
-              value: agentic-ai-eng-bucket-ew3
+              value: agentic-ai-eng-515514
             # ADK artifacts (uploads, saved documents); bucket from scripts/setup_artifact_bucket.sh
             - name: ARTIFACT_SERVICE
               value: gcs
             - name: ARTIFACT_BUCKET
-              value: PROJECT_ID-agent-artifacts
+              value: PROJECT_ID-agent-artifacts-eu
             - name: GOOGLE_GENAI_USE_ENTERPRISE
               value: "TRUE"
 
