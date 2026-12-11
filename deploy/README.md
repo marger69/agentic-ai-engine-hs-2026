@@ -181,7 +181,17 @@ gcloud run services remove-iam-policy-binding agentic-ai-engineering \
 
 ### 1.7 Verify the deployment and open the UI
 
-Get the service URL:
+**Current deployment:** **https://agentic-ai-engineering-kmziposh7a-ey.a.run.app**
+
+| | |
+|---|---|
+| Project / region | `agentic-ai-engineering-515514` / `europe-west3` |
+| Service | `agentic-ai-engineering` |
+| Revision | `agentic-ai-engineering-00005-c4z`, ready since 2026-12-11 13:54 UTC |
+| Access | public: `allUsers` has `roles/run.invoker` ([1.6](#16-public-access)) |
+| Checked | 2026-12-11: `GET /` returns HTTP 200; the first request after idle takes longer (cold start, `minScale: 0`) |
+
+Get the service URL for your own project:
 
 ```bash
 gcloud run services describe agentic-ai-engineering \

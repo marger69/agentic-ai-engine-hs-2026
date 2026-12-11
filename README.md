@@ -2,6 +2,8 @@
 
 This guide walks you through setting up a GCP account, the Google Cloud CLI, and the agentic AI application that we will extend throughout the lecture. Follow all steps in order. By the end you will have the application running locally — a greeting agent will be ready to answer your questions and help you prepare for the upcoming sessions.
 
+**Live on Cloud Run:** https://agentic-ai-engineering-kmziposh7a-ey.a.run.app (public; deployment details in [deploy/README.md](deploy/README.md#17-verify-the-deployment-and-open-the-ui)).
+
 ## 1. Prerequisites
 
 Install
