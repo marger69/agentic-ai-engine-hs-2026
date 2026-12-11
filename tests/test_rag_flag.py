@@ -23,25 +23,43 @@ ROUTES = [
 ]
 
 
+CORPUS = "projects/p/locations/l/ragCorpora/1"
+
+
 @pytest.fixture
 def corpus_calls(monkeypatch) -> list[str]:
-    """Replace corpus provisioning with a recorder and give every test a fresh handler."""
+    """Replace corpus lookup and creation with recorders and give every test a fresh handler.
+
+    The lookup finds an existing corpus; tests that need "no corpus yet" patch _find_corpus.
+    """
     calls: list[str] = []
 
-    def fake_get_or_create() -> str:
-        calls.append("create")
-        return "projects/p/locations/l/ragCorpora/1"
+    def fake_find() -> str:
+        calls.append("find")
+        return CORPUS
 
-    monkeypatch.setattr(rag_module, "_get_or_create_corpus", fake_get_or_create)
+    def fake_create() -> str:
+        calls.append("create")
+        return CORPUS
+
+    monkeypatch.setattr(rag_module, "_find_corpus", fake_find)
+    monkeypatch.setattr(rag_module, "_create_corpus", fake_create)
     monkeypatch.setattr("app.api.v1.agent_router.rag_engine_handler", RagEngineHandler())
     return calls
 
 
 def test_flag_is_off_by_default():
-    """Fresh interpreter without RAG_ENABLED, so reloading config cannot affect other tests."""
+    """Fresh interpreter without RAG_ENABLED, so reloading config cannot affect other tests.
+
+    load_dotenv is stubbed: the default in code is tested, not the developer's local .env.
+    """
     env = {k: v for k, v in os.environ.items() if k != "RAG_ENABLED"}
+    code = (
+        "import sys, types; stub = types.ModuleType('dotenv'); stub.load_dotenv = lambda *a, **k: None; "
+        "sys.modules['dotenv'] = stub; from app import config; print(config.RAG_ENABLED)"
+    )
     result = subprocess.run(
-        [sys.executable, "-c", "from app import config; print(config.RAG_ENABLED)"],
+        [sys.executable, "-c", code],
         cwd=Path(__file__).resolve().parents[1], env=env, capture_output=True, text=True, check=True,
     )
     assert result.stdout.strip().splitlines()[-1] == "False"
@@ -75,5 +93,27 @@ def test_routes_reach_handler_when_enabled(monkeypatch, corpus_calls):
     with TestClient(create_app()) as client:
         response = client.get("/api/v1/rag/files")
     assert response.status_code == 200
-    assert response.json() == {"files": [{"name": "f1"}]}
-    assert corpus_calls == ["create"]
+    assert response.json() == {"files": [{"name": "f1"}], "corpus": CORPUS}
+    assert corpus_calls == ["find"]
+
+
+def test_listing_never_creates_a_corpus(monkeypatch, corpus_calls):
+    """Opening the sidebar tab must not start a billed Spanner instance."""
+    monkeypatch.setattr(config, "RAG_ENABLED", True)
+    monkeypatch.setattr(rag_module, "_find_corpus", lambda: corpus_calls.append("find"))
+    with TestClient(create_app()) as client:
+        response = client.get("/api/v1/rag/files")
+        client.get("/api/v1/rag/files")
+    assert response.status_code == 200
+    assert response.json()["corpus"] is None and response.json()["files"] == []
+    assert corpus_calls == ["find", "find"]  # looked up again (an import may have created it)
+
+
+def test_import_creates_the_corpus_when_none_exists(monkeypatch, corpus_calls):
+    monkeypatch.setattr(config, "RAG_ENABLED", True)
+    monkeypatch.setattr(rag_module, "_find_corpus", lambda: corpus_calls.append("find"))
+    monkeypatch.setattr(RagEngineHandler, "_import_files_sync", lambda self, uris: {"status": "ok", "imported_count": len(uris)})
+    with TestClient(create_app()) as client:
+        response = client.post("/api/v1/rag/import", json={"gcs_uris": ["gs://b/a.md"]})
+    assert response.json() == {"status": "ok", "imported_count": 1}
+    assert corpus_calls == ["find", "create"]

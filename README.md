@@ -1500,12 +1500,12 @@ Spanner-Instanz auch ohne Abfragen läuft und kostet, steht nicht wörtlich dort
 der „fixed configuration" des Tiers Basic und daraus, dass erst *Unprovisioned* das Billing
 stoppt.
 
-> **Achtung:** Der bestehende [`rag_engine_handler.py`](app/context/rag/rag_engine_handler.py)
-> aus dem Starter-Code legt beim ersten Aufruf von `/api/v1/rag/*` ein Korpus an. Ohne gewählten
-> Modus gilt der Spanner-Modus, also eine laufende Spanner-Instanz. Deshalb ist die RAG Engine
-> jetzt hinter dem Flag `RAG_ENABLED` (Standard `false`): Die Routen antworten mit 404, und der
-> Handler ruft die RAG-API nie auf. Wer sie mit `RAG_ENABLED=true` ausprobiert, sollte danach das
-> Tier *Unprovisioned* setzen. Das löscht die Daten der RAG Engine endgültig.
+> **Achtung:** Ein neues RAG-Korpus läuft ohne gewählten Modus im Spanner-Modus, also mit einer
+> laufenden Spanner-Instanz. Deshalb ist die RAG Engine hinter dem Flag `RAG_ENABLED` (Standard
+> `false`): Die Routen antworten mit 404, und der Handler ruft die RAG-API nie auf. Auch mit dem
+> Flag legt nur ein Import ein Korpus an, nie das Öffnen des Sidebar-Tabs oder eine Suche. Für
+> das Dokumentarchiv des Summarizers ergänzt die RAG Engine OKF, siehe
+> [Vertex AI RAG Engine](#vertex-ai-rag-engine--implemented).
 
 **Was wir aufgeben.** Die Suche versteht keine Umschreibungen. „Qualitätskriterien" findet nur
 ein Kriterium, weil die Dokumente „Kriterium" schreiben. Das Modell kann das ausgleichen: mit
@@ -1538,6 +1538,80 @@ Wegen der Kosten wählt man den Modus bewusst; *Serverless* setzt `us-central1` 
 
 Details: Konventionen in [`knowledge/README.md`](knowledge/README.md), Testszenarien in
 [`docs/okf_ui_scenarios.md`](docs/okf_ui_scenarios.md).
+
+### Vertex AI RAG Engine — IMPLEMENTED
+
+**Zweck.** OKF bleibt die Quelle für die Regeln des Teams: *wie* zusammengefasst wird. Die
+Vertex AI RAG Engine hält ein **Dokumentarchiv**, also *was* durchsucht und zusammengefasst wird.
+Das ist der Fall aus „Wann wechseln“ oben: unstrukturierte Fremddokumente, die niemand im
+OKF-Format pflegt, und Fragen, die Passagen aus mehreren Dokumenten brauchen. Der Summarizer
+bekommt dafür das Tool `rag_search` und nutzt beide zusammen. Beispiel: „Fasse die AGB
+zusammen“ ruft `rag_search` für die Passagen auf und `okf_search` für die Richtlinie
+„Vertrag/AGB“. Die Antwort endet mit `Archiv: <Dateien>` und `Wissensbasis: <doc_ids>`.
+
+| Teil | Datei |
+|---|---|
+| Tool `rag_search` (Passagen mit Datei, URI, Score) | [`app/context/rag/rag_tools.py`](app/context/rag/rag_tools.py) |
+| Korpus finden, anlegen, importieren, listen | [`app/context/rag/rag_engine_handler.py`](app/context/rag/rag_engine_handler.py) |
+| Prompt-Abschnitt „Dokumentarchiv“ | `RAG_EXTENSION` in [`summaryzer_agent/prompt.py`](app/agent_repo/summaryzer_agent/prompt.py) |
+| Beispielkorpus (10 fiktive Dokumente) | [`data/rag_corpus/`](data/rag_corpus/README.md) |
+| Import-Skript | [`scripts/rag_import_sample_corpus.py`](scripts/rag_import_sample_corpus.py) |
+| Sidebar-Tab „RAG-Dokumente“ (unter „Gedächtnis“) | `chat.html`, `chat.js` (`loadRagFiles`) |
+| Tests (ohne Cloud) | [`tests/test_rag_engine.py`](tests/test_rag_engine.py), [`tests/test_rag_flag.py`](tests/test_rag_flag.py) |
+
+**Warum ein eigenes Tool statt `VertexAiRagRetrieval`.** Das ADK-Tool hängt bei Gemini-Modellen
+das *eingebaute* Retrieval an die Anfrage. Der Summarizer hat viele Function-Tools, und
+eingebaute Tools laufen in diesem Repo getrennt davon (deshalb sind `google_search` und
+`url_context` eigene Agenten). Ausserdem liefert das eingebaute Tool die Quellen nur als
+Grounding-Metadaten. `rag_search` ruft `client.rag.retrieve_contexts` direkt auf und gibt jede
+Passage mit Dateiname zurück. So kann der Agent die Quellen zitieren wie bei OKF.
+
+**Kostenschutz.**
+- `RAG_ENABLED=false` (Standard): Der Summarizer hat kein `rag_search`, sein Prompt keinen
+  Archiv-Abschnitt, die Routen `/api/v1/rag/*` antworten mit 404. Der Tab zeigt, wie man RAG
+  einschaltet.
+- Mit `RAG_ENABLED=true` *finden* Lesen, Suchen und der Tab nur ein Korpus: `RAG_CORPUS` oder
+  eines namens `agentic-ai-engineering-rag`. *Angelegt* wird es nur durch einen Import, im Skript
+  sogar nur mit `--create-corpus`.
+
+**Aktivieren und Beispielkorpus importieren.** Dieses Projekt nutzt den *Serverless*-Modus in
+`us-central1`: keine Spanner-Instanz, die im Leerlauf kostet. Die Daten des Korpus liegen damit
+in den USA; für den fiktiven Beispielkorpus ist das unkritisch. Einmalige Einrichtung pro Projekt:
+
+- Vector Search API aktivieren (`gcloud services enable vectorsearch.googleapis.com`); Serverless
+  legt die Vektoren in einer Vector-Search-2.0-Collection ab.
+- RAG Engine in `us-central1` auf Serverless stellen (`client.rag.update_config` mit
+  `RagManagedDbConfig(serverless=...)`). Die Einstellung gilt pro Projekt und Region.
+
+```powershell
+# 1. Plan ansehen (kein Cloud-Aufruf)
+.\.venv\Scripts\python.exe scripts\rag_import_sample_corpus.py --dry-run --direct
+# 2. In .env: RAG_ENABLED=true, RAG_LOCATION=us-central1,
+#    RAG_EMBEDDING_MODEL=text-multilingual-embedding-002 (optional RAG_CORPUS=projects/.../ragCorpora/<id>)
+# 3. Korpus anlegen (nur beim ersten Mal) und Dateien direkt hochladen
+.\.venv\Scripts\python.exe scripts\rag_import_sample_corpus.py --create-corpus --direct
+# 4. App neu starten: Summarizer -> Tab "RAG-Dokumente" listet die Dateien
+```
+
+`--direct` lädt jede Datei direkt ins Korpus. Ohne `--direct` lädt das Skript nach
+`gs://<GOOGLE_CLOUD_STORAGE_BUCKET>/rag-corpus/` und importiert von dort; dafür braucht der
+RAG-Service-Agent (`service-<Projektnummer>@gcp-sa-vertex-rag.iam.gserviceaccount.com`)
+Leserechte auf den Bucket, sonst meldet die API irreführend „Bucket … does not belong to project“.
+
+Das Skript überspringt Dateien, die schon im Korpus sind. Ein zweiter Lauf lädt also nur nach,
+was fehlt (z. B. nach einem Verbindungsabbruch). Das Embedding-Modell lässt sich nur beim Anlegen
+des Korpus festlegen; für deutsche Dokumente passt `text-multilingual-embedding-002` besser als
+der Standard `text-embedding-005`. Es muss in `RAG_LOCATION` verfügbar sein.
+
+**Abschalten.** `RAG_ENABLED=false` entfernt Tool und Tab-Inhalte, stoppt aber nicht die Kosten
+eines bestehenden Korpus (im Serverless-Modus nur die Vektorspeicherung, im Spanner-Modus die
+ganze Instanz). Dafür in der Google Cloud Console das Korpus löschen oder das Tier der
+RAG Engine auf *Unprovisioned* setzen. Das löscht alle Daten der RAG Engine im Projekt und in der
+Region endgültig (Quellen siehe Tabelle oben).
+
+**Beispielfragen an den Summarizer** (mit importiertem Korpus): „Warum startete der Pilot in
+Oberdorf später?“, „Wie hoch ist die Konventionalstrafe für Meridian?“, „Was passiert mit meinen
+15-Minuten-Werten?“, „Fasse den Artikel über den Föhnsturm zusammen.“
 
 ## 7. Working with Claude Code
 

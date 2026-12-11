@@ -1,8 +1,10 @@
 """RAG engine handler – manages an Agent Platform RAG corpus for document retrieval.
 
-Disabled unless ``RAG_ENABLED=true``: then it auto-provisions a RAG corpus on first use if
-``RAG_CORPUS`` is not set. Without the flag it never calls the RAG API, so no corpus (and no
-Spanner instance) is created by accident.
+Disabled unless ``RAG_ENABLED=true``. Without the flag it never calls the RAG API. With it,
+reading (listing files, rag_search) only *finds* a corpus: ``RAG_CORPUS``, else the one named
+``agentic-ai-engineering-rag``. Only an import *creates* one when none exists, because a new
+corpus in Spanner mode starts a billed Spanner instance; opening the sidebar tab or a search
+must never do that.
 Provides helpers for importing files and listing documents.
 
 Uses the ``agentplatform`` client (``client.rag``), which replaces the
@@ -29,19 +31,16 @@ _DISPLAY_NAME = "agentic-ai-engineering-rag"
 
 @cache
 def _rag():
-    """Return the RAG API module bound to ``GOOGLE_CLOUD_LOCATION`` (RAG Engine is regional)."""
+    """Return the RAG API module bound to ``RAG_LOCATION`` (RAG Engine is regional)."""
     client = agentplatform.Client(
         project=config.GOOGLE_CLOUD_PROJECT,
-        location=config.GOOGLE_CLOUD_LOCATION,
+        location=config.RAG_LOCATION,
     )
     return client.rag
 
 
-def _get_or_create_corpus() -> str | None:
-    """Return the RAG corpus resource name, creating one if needed.
-
-    Returns ``None`` if corpus creation fails.
-    """
+def _find_corpus() -> str | None:
+    """Return the configured or existing corpus (by display name), never create one."""
     if config.RAG_CORPUS:
         logger.info("Using configured RAG corpus", rag_corpus=config.RAG_CORPUS)
         return config.RAG_CORPUS
@@ -67,16 +66,28 @@ def _get_or_create_corpus() -> str | None:
             page_token = page.next_page_token
             if not page_token:
                 break
+    except Exception:
+        logger.warning("RAG corpus lookup failed - running without RAG", exc_info=True)
+        return None
+    logger.info("No RAG corpus found (created only by an import)", display_name=_DISPLAY_NAME)
+    return None
 
-        # Create a new corpus
-        logger.info("No RAG corpus found, creating a new one", display_name=_DISPLAY_NAME)
-        corpus = rag.create_corpus(
+
+def _create_corpus() -> str | None:
+    """Create the corpus in ``RAG_LOCATION`` (in Spanner mode billed even without queries)."""
+    if not config.USE_ENTERPRISE:
+        return None
+    try:
+        logger.info("Creating RAG corpus", display_name=_DISPLAY_NAME)
+        corpus = _rag().create_corpus(
             rag_corpus=types.RagCorpus(
                 display_name=_DISPLAY_NAME,
                 vector_db_config=types.RagVectorDbConfig(
                     rag_embedding_model_config=types.RagEmbeddingModelConfig(
                         vertex_prediction_endpoint=types.RagEmbeddingModelConfigVertexPredictionEndpoint(
-                            endpoint=config.publisher_model(config.RAG_EMBEDDING_MODEL),
+                            endpoint=config.publisher_model(
+                                config.RAG_EMBEDDING_MODEL, location=config.RAG_LOCATION
+                            ),
                         ),
                     ),
                 ),
@@ -85,51 +96,48 @@ def _get_or_create_corpus() -> str | None:
         logger.info("Created RAG corpus", corpus_name=corpus.name)
         return corpus.name
     except Exception:
-        logger.warning("RAG corpus unavailable - running without RAG", exc_info=True)
+        logger.warning("RAG corpus creation failed - running without RAG", exc_info=True)
         return None
 
 
 class RagEngineHandler:
-    """Provides a configured RAG corpus for document retrieval.
+    """Provides the RAG corpus for document retrieval.
 
-    Initialisation is lazy and best-effort: the first access to
-    ``corpus_name`` or ``available`` triggers corpus provisioning.
-    If the corpus cannot be created, ``corpus_name`` stays ``None``
-    and the RAG agent is not available.
+    Lazy and best-effort. ``corpus_name`` / ``available`` only look the corpus up; a found
+    corpus is cached, a missing one is looked up again next time (an import, also from
+    scripts/rag_import_sample_corpus.py, may have created it). ``ensure_corpus`` creates one
+    and is only called by an import.
     """
 
     def __init__(self) -> None:
         self._corpus_name: str | None = None
-        self._initialized = False
         self._lock = threading.Lock()
 
-    def _ensure_initialized(self) -> None:
-        """Lazy-init: provision the corpus on first access (thread-safe)."""
-        if self._initialized:
-            return
+    def _resolve(self, create: bool) -> str | None:
+        if self._corpus_name is not None:
+            return self._corpus_name
+        if not config.RAG_ENABLED:
+            return None
         with self._lock:
-            if self._initialized:          # double-check after acquiring lock
-                return
-            if not config.RAG_ENABLED:
-                logger.info("RAG engine disabled (RAG_ENABLED is not true)")
-                self._initialized = True
-                return
-            try:
-                self._corpus_name = _get_or_create_corpus()
-            except Exception:
-                logger.warning("RAG engine init failed", exc_info=True)
-            self._initialized = True
+            if self._corpus_name is None:  # double-check after acquiring the lock
+                try:
+                    self._corpus_name = _find_corpus() or (_create_corpus() if create else None)
+                except Exception:
+                    logger.warning("RAG engine init failed", exc_info=True)
+            return self._corpus_name
 
     @property
     def corpus_name(self) -> str | None:
-        """Full resource name of the RAG corpus, or ``None``."""
-        self._ensure_initialized()
-        return self._corpus_name
+        """Full resource name of the RAG corpus, or ``None`` (never creates one)."""
+        return self._resolve(create=False)
 
     @property
     def available(self) -> bool:
-        self._ensure_initialized()
-        return self._corpus_name is not None
+        return self.corpus_name is not None
+
+    def ensure_corpus(self) -> str | None:
+        """The corpus, created if none exists (billed in Spanner mode): for imports only."""
+        return self._resolve(create=True)
 
     def _import_files_sync(self, gcs_uris: list[str]) -> dict:
         """Synchronous implementation of file import."""
@@ -169,12 +177,45 @@ class RagEngineHandler:
         Returns:
             A summary dict with status and imported count.
         """
-        if not self.available:
+        if await asyncio.to_thread(self.ensure_corpus) is None:
             return {"status": "error", "message": "RAG corpus not available"}
         try:
             return await asyncio.to_thread(self._import_files_sync, gcs_uris)
         except Exception as e:
             logger.error("Failed to import files", error=str(e))
+            return {"status": "error", "message": str(e)}
+
+    def _upload_file_sync(self, path: str, display_name: str) -> dict:
+        """Synchronous implementation of a direct file upload."""
+        rag_file = _rag().upload_file(
+            corpus_name=self._corpus_name,
+            path=path,
+            display_name=display_name,
+            upload_rag_file_config=types.UploadRagFileConfig(
+                rag_file_transformation_config=types.RagFileTransformationConfig(
+                    rag_file_chunking_config=types.RagFileChunkingConfig(
+                        fixed_length_chunking=types.RagFileChunkingConfigFixedLengthChunking(
+                            chunk_size=1024,
+                            chunk_overlap=200,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        logger.info("Uploaded file into RAG corpus", corpus=self._corpus_name, file=rag_file.name)
+        return {"status": "ok", "name": rag_file.name}
+
+    async def upload_file(self, path: str, display_name: str) -> dict:
+        """Upload a local file straight into the corpus (no Cloud Storage, no bucket IAM).
+
+        Creates the corpus if none exists, like ``import_files``.
+        """
+        if await asyncio.to_thread(self.ensure_corpus) is None:
+            return {"status": "error", "message": "RAG corpus not available"}
+        try:
+            return await asyncio.to_thread(self._upload_file_sync, path, display_name)
+        except Exception as e:
+            logger.error("Failed to upload file", error=str(e))
             return {"status": "error", "message": str(e)}
 
     def _list_files_sync(self) -> list[dict]:
@@ -192,6 +233,8 @@ class RagEngineHandler:
                     "name": f.name,
                     "display_name": f.display_name,
                     "size_bytes": f.size_bytes,
+                    "create_time": f.create_time.isoformat() if f.create_time else None,
+                    "source_uri": (f.gcs_source.uris or [None])[0] if f.gcs_source else None,
                 }
                 for f in page.rag_files or []
             )

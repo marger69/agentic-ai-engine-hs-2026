@@ -588,6 +588,22 @@ header .status .dot.connected { background: #22c55e; }
 }
 
 /* ── RAG documents list ──────────────────────────────────── */
+.rag-notice {
+  margin: 8px 14px 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.rag-import-bar[hidden],
+.rag-notice[hidden] {
+  display: none;
+}
+
 .rag-import-bar {
   display: flex;
   gap: 6px;

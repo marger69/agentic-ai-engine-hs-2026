@@ -18,7 +18,8 @@ from mcp import StdioServerParameters
 from app import config
 from app.context.artifacts.document_tools import list_documents, load_document, save_document
 from app.context.knowledge import OkfToolset
-from app.agent_repo.summaryzer_agent.prompt import SUMMARYZER_INSTRUCTION
+from app.context.rag.rag_tools import rag_tools
+from app.agent_repo.summaryzer_agent.prompt import build_instruction
 from app.agent_repo.summaryzer_agent.tools import (
     autosave_session_to_memory,
     count_summary,
@@ -80,7 +81,7 @@ summaryzer_agent = LlmAgent(
     name="summaryzer_agent",
     model=config.DEFAULT_LLM_MODEL,
     description="Summarizes text and uploaded documents.",
-    instruction=SUMMARYZER_INSTRUCTION,
+    instruction=build_instruction(rag_enabled=config.RAG_ENABLED),
     output_key="last_summary",  # final answer of each turn -> session state
     # Variant B: save every turn automatically (off by default, SUMMARIZER_MEMORY_AUTOSAVE).
     after_agent_callback=autosave_session_to_memory if config.SUMMARIZER_MEMORY_AUTOSAVE else None,
@@ -103,5 +104,8 @@ summaryzer_agent = LlmAgent(
         # Lecture 4, "Add RAG or OKF": team knowledge base in knowledge/ (OKF v0.3). The entry
         # agent gets the full toolset: overview, search, read and related.
         OkfToolset(),
+        # Lecture 4, "Implement Vertex AI RAG Engine": the document archive (RAG corpus).
+        # Only with RAG_ENABLED=true; empty otherwise, so the agent runs without any RAG call.
+        *rag_tools(),
     ],
 )

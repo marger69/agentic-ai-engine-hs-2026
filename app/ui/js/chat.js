@@ -437,13 +437,29 @@ async function toggleKnowledgeDoc(docId, forceOpen) {
 
 // ── RAG file management ──────────────────────────────────────────────
 
+// 404 = RAG_ENABLED is off: show how to turn it on instead of an empty list.
+// No corpus yet = the first import creates it (listing never does: a corpus costs money).
+function setRagNotice(key) {
+  var notice = document.getElementById("rag-notice");
+  notice.hidden = !key;
+  if (key) { notice.dataset.i18n = key; notice.textContent = I18n.t(key); }
+  document.getElementById("rag-import-bar").hidden = (key === "sidebar.rag_disabled");
+}
+
 async function loadRagFiles() {
   try {
     var resp = await fetch("/api/v1/rag/files");
+    if (resp.status === 404) {
+      setRagNotice("sidebar.rag_disabled");
+      ragFileListEl.innerHTML = "";
+      return;
+    }
     var data = await resp.json();
+    setRagNotice(data.corpus === null ? "sidebar.rag_no_corpus" : null);
     renderRagFileList(data.files || []);
   } catch (e) {
     console.error("Failed to load RAG files:", e);
+    setRagNotice(null);
     renderRagFileList([]);
   }
 }
@@ -465,7 +481,10 @@ function renderRagFileList(files) {
   files.forEach(function (f) {
     var item = document.createElement("div");
     item.className = "rag-file-item";
-    var sizeHtml = f.size_bytes ? '<div class="rag-file-size">' + formatBytes(f.size_bytes) + '</div>' : '';
+    var meta = [];
+    if (f.size_bytes) meta.push(formatBytes(f.size_bytes));
+    if (f.create_time) meta.push(I18n.t("sidebar.rag_imported_at", { date: formatTimestamp(f.create_time) }));
+    var sizeHtml = meta.length ? '<div class="rag-file-size" title="' + escapeHtml(f.source_uri || "") + '">' + escapeHtml(meta.join(" · ")) + '</div>' : '';
     item.innerHTML =
       '<span class="rag-file-icon">\uD83D\uDCC4</span>' +
       '<div class="rag-file-info">' +

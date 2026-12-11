@@ -1,5 +1,7 @@
 """Agent listing API – v1."""
 
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from google.adk.errors.input_validation_error import InputValidationError
 from fastapi.responses import Response
@@ -128,10 +130,10 @@ def require_rag_enabled() -> None:
 
 @agent_router.get("/rag/files", dependencies=[Depends(require_rag_enabled)])
 async def get_rag_files() -> dict:
-    """List all files in the RAG corpus."""
-    if not rag_engine_handler.available:
-        return {"files": [], "error": "RAG engine not available"}
-    return {"files": await rag_engine_handler.list_files()}
+    """List all files in the RAG corpus. Never creates a corpus (only an import does)."""
+    if not await asyncio.to_thread(lambda: rag_engine_handler.available):
+        return {"files": [], "corpus": None, "error": "No RAG corpus yet: the first import creates one."}
+    return {"files": await rag_engine_handler.list_files(), "corpus": rag_engine_handler.corpus_name}
 
 
 class RagImportRequest(BaseModel):
@@ -140,9 +142,7 @@ class RagImportRequest(BaseModel):
 
 @agent_router.post("/rag/import", dependencies=[Depends(require_rag_enabled)])
 async def import_rag_files(body: RagImportRequest) -> dict:
-    """Import files from GCS URIs into the RAG corpus."""
-    if not rag_engine_handler.available:
-        return {"status": "error", "message": "RAG engine not available"}
+    """Import files from GCS URIs into the RAG corpus (creates the corpus if none exists)."""
     return await rag_engine_handler.import_files(body.gcs_uris)
 
 
@@ -151,6 +151,6 @@ async def delete_rag_file(
     file_name: str = Query(..., description="RAG file resource name"),
 ) -> dict:
     """Delete a file from the RAG corpus."""
-    if not rag_engine_handler.available:
+    if not await asyncio.to_thread(lambda: rag_engine_handler.available):
         return {"status": "error", "message": "RAG engine not available"}
     return await rag_engine_handler.delete_file(file_name)

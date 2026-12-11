@@ -47,6 +47,7 @@ AGENT_REGISTRY: dict[str, dict] = {
         "has_artifacts": True,  # uploads and saved documents in the Artifacts tab
         "has_memory": True,  # Memory Bank: saves only on request ("Merk dir das")
         "has_knowledge": True,  # OKF knowledge base (knowledge/) in the Knowledge tab
+        "has_rag": True,  # RAG Engine document archive (rag_search, only with RAG_ENABLED=true)
     },
     "summary_review_agent": {
         "agent": summary_review_agent,
