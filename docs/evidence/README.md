@@ -7,6 +7,7 @@ diese Belege zeigen, dass es auch mit dem Modell so läuft.
 | Aufgabe | Beleg | Was man dort sieht |
 |---|---|---|
 | A1 Zusammenfassung nach Upload | [run-2026-12-06.md](run-2026-12-06.md), Abschnitt 1 | Upload von `paper-beispiel.txt`; strukturierte Zusammenfassung mit Fragestellung, Methode, Ergebnissen, Grenzen; nichts erfunden (Arbeitsleistung „nicht gemessen“) |
+| Evaluation über `adk web` (Folie 194) | [adk-web-eval-2026-12-11.md](adk-web-eval-2026-12-11.md) | `adk web` findet App und Eval-Set; der Lauf über den Eval-Endpunkt der Web-UI besteht alle 5 Fälle (Trajektorie 1.0, Rubriken 1.0) |
 | A6 State und Session | [session-dump-2026-12-06.md](session-dump-2026-12-06.md) | jedes Event mit Autor, Tool-Aufruf und `state_delta`; `user:summary_length` aus Session 1 ist in Session 2 vorhanden, `summary_count` beginnt neu, kein `temp:`-Wert wird gespeichert |
 | A6 Session-Log der App | [run-2026-12-06.md](run-2026-12-06.md), Abschnitt 4 | `Session state after turn` mit `event_count`, `state_keys` und `tool_calls` pro Turn |
 | A7 Memory über zwei Sessions | [run-2026-12-06.md](run-2026-12-06.md), Abschnitt 3 | Memory Bank vorher leer; Session 1 speichert die Vorliebe (`remember_fact`); Session 2 auf einer neuen Verbindung findet sie mit `load_memory` und wendet sie ohne Tool-Aufruf an (`preload_memory`) |

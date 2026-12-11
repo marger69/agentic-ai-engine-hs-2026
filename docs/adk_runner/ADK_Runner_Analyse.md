@@ -2,6 +2,8 @@
 
 **Untersuchte Version:** `google-adk` **2.15.0** (PyPI-Wheel, installiert in `.venv` dieses Projekts).
 Das Wheel enthält keinen Commit-Hash (`direct_url.json` fehlt). Die Referenzen gelten für den Release-Stand 2.15.0.
+**Abgleich mit 2.14.1** (Prüfungsversion): Abschnitt [6](#6-abgleich-mit-google-adk-2141). Die Kernaussagen
+gelten dort unverändert; die Unterschiede und die Zeilenangaben für 2.14.1 stehen in Abschnitt 6.
 
 **Zeilenangaben** beziehen sich auf `.venv/Lib/site-packages/google/adk/`. `runners.py:1130` bedeutet also
 `google/adk/runners.py`, Zeile 1130. Eine Vermutung ist als **(Vermutung)** markiert, alles andere ist
@@ -414,3 +416,96 @@ einen `Runner` mit eigenem Session-Handler, GCS-Artifacts und optional Memory Ba
   verwalteten Agent Runtime gerechtfertigt?
 - Wie stabil ist die Node-Runtime-API (`Workflow`, `mode='task'`) über die 2.x-Releases? Viele Interna sind privat
   (`_run_node_internal`, `_event_queue`).
+
+---
+
+## 6. Abgleich mit google-adk 2.14.1
+
+Die Prüfung bezieht sich auf `google-adk` **2.14.1** (`pyproject.toml`: `>=2.14.1`); das Projekt hat 2.15.0
+installiert. Dieser Abschnitt zeigt, was von der Analyse für 2.14.1 gilt und was nicht.
+
+**Vorgehen (2026-12-11):**
+- Das Wheel `google_adk-2.14.1-py3-none-any.whl` von PyPI geladen (SHA-256 `a92783e9…71a41a3`, gleich wie auf
+  PyPI angegeben) und Datei für Datei mit 2.15.0 verglichen: alle Dateien, auf die diese Analyse verweist.
+- Die Demo [runner_demo.py](runner_demo.py) unverändert in einem eigenen venv mit `google-adk==2.14.1`
+  (`google-genai` 2.34.0) ausgeführt, gegen Vertex AI mit `gemini-3.5-flash`.
+
+### 6.1 Ergebnis
+
+**Die Kernaussagen gelten für 2.14.1 unverändert.** Der Runner ist in beiden Versionen gleich aufgebaut:
+dieselben Einstiegspunkte, dieselbe Verzweigung in `run_async` (Root-`LlmAgent` und andere `BaseNode` über
+`_run_node_async`, eigene `BaseAgent`-Subklassen über `_exec_with_plugin`), dieselbe Event-Schleife
+„`on_event_callback` → `append_event` → `yield` → `processed.set()`“, dieselbe Backpressure, dasselbe
+State-Modell und dieselben Plugin-Hooks.
+
+Ohne jede Änderung zwischen den Versionen sind: `agents/context.py`, `agents/_agent_router.py`, `apps/app.py`,
+`plugins/plugin_manager.py`, `workflow/_node_runner_utils.py`, `flows/llm_flows/tools/_caller.py`,
+`live/_runner_utils.py`, `sessions/state.py`, `artifacts/base_artifact_service.py`,
+`artifacts/gcs_artifact_service.py`, `memory/base_memory_service.py`, `cli/utils/service_factory.py`.
+In `runners.py` unterscheidet sich nur die Abbruchlogik (10 Zeilen, siehe 6.2, Punkt 2).
+
+**Die Demo verhält sich unter 2.14.1 gleich wie in Abschnitt 3.3:** gleiche Reihenfolge
+`on_user_message` → User-Event → `before_run` → `before_agent` → `before_model` → `on_event` → FunctionCall-Event →
+`before_tool` → FunctionResponse-Event → … → `after_run`; das Modell sieht `contents=1`, `3`, `5`, `7`; am Ende
+8 Events und der State `{'shopping_list': ['Milch', 'Brot'], 'last_answer': …, 'user:last_item': 'Brot'}`.
+`temp:scratch` fehlt auch hier.
+
+```text
+=== USER: Setz bitte Milch auf meine Einkaufsliste.          (google-adk 2.14.1)
+  [plugin] on_user_message  invocation=e-6d9250d7-...
+EVENT author='user' type=text+FINAL
+  [plugin] before_run
+  [plugin] before_agent     agent=shopping_agent
+  [plugin] before_model     contents=1
+  [plugin] on_event         author=shopping_agent
+EVENT author='shopping_agent' type=function_call   add_to_shopping_list({'item': 'Milch'})
+  [plugin] before_tool      add_to_shopping_list({'item': 'Milch'})
+EVENT type=function_response  state_delta {'shopping_list': ['Milch'], 'user:last_item': 'Milch'}
+  [plugin] before_model     contents=3
+EVENT type=text+FINAL  "Ich habe Milch auf deine Einkaufsliste gesetzt."
+  [plugin] after_run
+```
+
+### 6.2 Unterschiede
+
+| # | Thema | 2.14.1 | 2.15.0 | Betroffene Stellen dieser Analyse |
+|---|---|---|---|---|
+| 1 | `BufferedSessionService` | **gibt es nicht**; ebenso fehlen `BaseSessionService.append_events` und `flush_session`. `flush()` gibt es schon (`sessions/base_session_service.py:187`), `close()` ruft es auf (`runners.py:2306`) | neuer Wrapper, der Session-Schreibvorgänge im Hintergrund ausführt (`sessions/_buffered_session_service.py`) | 3.5 (Tabelle, Zeile „Session“), 3.6 Risiko 4, offene Frage zu `BufferedSessionService`: gelten nur für 2.15 |
+| 2 | Abbruch durch fremdes `CancelledError` | versiegelt **alle** offenen FunctionCalls der Invocation mit Abort-Events | lässt Calls offen, auf die noch ein Interrupt wartet (Bestätigung, Credential-Anfrage, `_guarded_call_ids` in `utils/_runner_utils.py`), damit die Invocation fortgesetzt werden kann (Parameter `keep_open`) | 3.6 „Exceptions“. **(Vermutung)** In 2.14.1 lässt sich eine wartende Tool-Bestätigung nach einem Abbruch nicht mehr fortsetzen |
+| 3 | `InMemorySessionService.append_event` | speichert das übergebene Event-**Objekt** selbst und die State-Deltas ohne Kopie | speichert tiefe Kopien (ausser mit Feature `IN_MEMORY_SESSION_SERVICE_LIGHT_COPY`) | 3.4/3.6: Ändert der Aufrufer ein Event nach `append_event`, ändert sich in 2.14.1 auch die gespeicherte History. `get_session` liefert in beiden Versionen eine Kopie |
+| 4 | Verschachtelte Runs über `AgentTool` | `include_plugins` gibt es schon, aber kein Feld, das den inneren Run dem Aufruf zuordnet | `InvocationContext._parent_invocation_id` ordnet den inneren Run dem Tool-Aufruf zu (nur mit `include_plugins`) | 3.5 Plugins: Laut Docstring des neuen Felds behandeln Plugins einen Run ohne diese Zuordnung als eigenständige Invocation; in 2.14.1 gilt das für jeden `AgentTool`-Run. Betrifft dieses Projekt: Der Summarizer nutzt `AgentTool` |
+| 5 | Interrupts in Workflow-Knoten | bei `NodeInterruptedError` eines dynamischen Kindknotens stehen nur dessen eigene Interrupt-IDs im Kontext | übernimmt zusätzlich die Interrupt-IDs der Tool-Aufrufe (`exc.interrupt_ids`, `workflow/_node_runner.py`) | **(Vermutung)** In 2.14.1 kann ein Interrupt aus einem Tool-Aufruf in einem dynamischen Kindknoten verloren gehen |
+| 6 | `DatabaseSessionService` | Sperre pro Session | zusätzlich Sperren für den geteilten `app:`/`user:`-State (`_with_shared_state_locks`) | 3.6 Risiko 1: Die Erkennung veralteter Sessions (`StaleSessionError`) gibt es in beiden Versionen |
+| 7 | ADK API Server | Typen `BaseAgent`, Hilfsfunktion `_set_telemetry_context_if_needed` | Typen `BaseNode`, Hilfsfunktion entfernt | 3.7: Ablauf, CORS und Abbruch bei Client-Disconnect sind gleich |
+
+Weitere Änderungen in `sessions/database_session_service.py`, `memory/vertex_ai_rag_memory_service.py` und
+`cli/api_server.py` betreffen Interna dieser Dienste, nicht den Ablauf im Runner.
+
+### 6.3 Zeilenangaben für 2.14.1
+
+Bei gleichem Inhalt verschieben sich nur die Zeilen. In `runners.py` gilt: Bis Zeile 886 sind die Nummern in
+beiden Versionen gleich. `_synthesize_abort_events_if_needed` (`887-912`) ist in 2.14.1 sechs Zeilen kürzer, und
+**ab Zeile 913 ist jede Nummer in 2.14.1 um 6 kleiner** (z. B. `run_async` `1177-1393` → `1171-1387`). Das gilt
+auch für die Nummern ohne Dateinamen in den Abschnitten 3.1–3.7, die sich auf `runners.py` beziehen. Die übrigen
+Stellen, deren Nummer sich ändert:
+
+| 2.15.0 | 2.14.1 |
+|---|---|
+| `runners.py:887-912` (Abort versiegeln) | `runners.py:887-906` |
+| `runners.py:967` / `1130` / `1381` | `961` / `1124` / `1375` |
+| `runners.py:1189-1236`, `1238-1239` | `1183-1230`, `1232-1233` |
+| `runners.py:1779-1809` (`_find_agent_to_run`) | `1773-1803` |
+| `runners.py:2090-2155`, `2139`, `2336` | `2084-2149`, `2133`, `2330` |
+| `agents/invocation_context.py:514-535` (`_enqueue_event`) | `503-524` |
+| `workflow/_node_runner.py:488-505` (`_flush_deltas`) | `490-507` |
+| `utils/_runner_utils.py:105-124` / `193-293` / `275` | `101-120` / `146-239` / `221` |
+| `sessions/in_memory_session_service.py:86-87` / `240-243` / `391-406` | `75-76` / `230-233` / `364-379` |
+| `sessions/database_session_service.py:329` / `1058-1074` | `318` / `995-1011` |
+| `sqlite_session_service.py:203`, `vertex_ai_session_service.py:152` | `201`, `151` |
+| `vertex_ai_memory_bank_service.py:182` | `181` |
+| `cli/api_server.py:514` / `1228-1306` / `1575-1583` / `2249` | `512` / `1215-1320` / `1588-1596` / `2275` |
+| `cli/fast_api.py:278-307` | `289-318` |
+| `sessions/_buffered_session_service.py:101-108` | gibt es nicht (6.2, Punkt 1) |
+
+Alle anderen Zeilenangaben dieser Analyse sind in 2.14.1 gleich. Zuordnung per Zeilenvergleich (`difflib`) der
+beiden Wheels; bei Bereichen sind Anfang und Ende zugeordnet, Änderungen dazwischen stehen in 6.2.

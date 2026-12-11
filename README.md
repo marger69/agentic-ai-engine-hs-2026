@@ -1672,6 +1672,23 @@ $env:RUN_SUMMARYZER_EVAL="1"
 The evaluation tools are part of the `dev` dependency group (`google-adk[eval]`) and are not in the
 Cloud Run image: evals run locally only.
 
+**Running the evals in the Web UI (`adk web`).** [`adk_web/`](adk_web/) is the agents folder for
+ADK's dev server. `adk_web/summaryzer_agent/agent.py` re-exports the real Summarizer as
+`root_agent`, and `summaryzer_agent_core.evalset.json` next to it is a copy of
+`summaryzer.evalset.json` (`tests/test_adk_web_agents.py` fails if the two differ, and checks
+that `adk web` finds the app and the eval set).
+
+```powershell
+& .\.venv\Scripts\adk.exe web adk_web --port 8001
+```
+
+Open **http://127.0.0.1:8001**, select the app `summaryzer_agent`, open the **Eval** tab, select
+the eval set `summaryzer_agent_core` and its cases, choose the metrics and thresholds
+(`tool_trajectory_avg_score` 1.0, `rubric_based_final_response_quality_v1` 0.6) and start the run.
+This costs the same LLM calls as the pytest run. Results appear in the tab and are stored in
+`adk_web/summaryzer_agent/.adk/eval_history/` (git-ignored). A recorded run (5 of 5 passed):
+[docs/evidence/adk-web-eval-2026-12-11.md](docs/evidence/adk-web-eval-2026-12-11.md).
+
 ## 7. Working with Claude Code
 
 ### 7.1 Chat with Claude Code
