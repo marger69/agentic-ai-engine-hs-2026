@@ -195,7 +195,7 @@ uv sync
 uv pip install -e .
 ```
 
-`uv sync` also installs the `dev` dependency group: pytest and the ADK evaluation tools. The Cloud Run image doesn't include them.
+`uv sync` also installs the `dev` dependency group: pytest and the ADK evaluation tools (see [Agent evaluation (ADK)](#agent-evaluation-adk--implemented)). The Cloud Run image doesn't include them.
 
 ## 5. Configure `.env`
 
@@ -1625,6 +1625,46 @@ Region endgültig (Quellen siehe Tabelle oben).
 **Beispielfragen an den Summarizer** (mit importiertem Korpus): „Warum startete der Pilot in
 Oberdorf später?“, „Wie hoch ist die Konventionalstrafe für Meridian?“, „Was passiert mit meinen
 15-Minuten-Werten?“, „Fasse den Artikel über den Föhnsturm zusammen.“
+
+### Agent evaluation (ADK) — IMPLEMENTED
+
+The summarizer and the weather sub-agent are evaluated with ADK's `AgentEvaluator`
+(`google.adk.evaluation`). The eval cases are JSON files in the ADK EvalSet schema; you can
+edit them without touching Python.
+
+| Test | Eval set (cases) | Metrics (threshold) |
+|---|---|---|
+| [`tests/test_summaryzer_adk_eval.py`](tests/test_summaryzer_adk_eval.py) | [`summaryzer.evalset.json`](tests/fixtures/summaryzer_eval/summaryzer.evalset.json) (5) | `tool_trajectory_avg_score`, IN_ORDER (1.0); `rubric_based_final_response_quality_v1`, LLM judge (0.6) |
+| [`tests/test_summaryzer_rouge_match_eval.py`](tests/test_summaryzer_rouge_match_eval.py) | [`summaryzer_rouge_match.evalset.json`](tests/fixtures/summaryzer_eval/summaryzer_rouge_match.evalset.json) (5) | `response_match_score`, ROUGE-1 F1 against a reference answer (0.4) |
+| [`tests/test_summaryzer_semantic_match_eval.py`](tests/test_summaryzer_semantic_match_eval.py) | [`summaryzer_semantic_match.evalset.json`](tests/fixtures/summaryzer_eval/summaryzer_semantic_match.evalset.json) (5) | `final_response_match_v2`, LLM judge: same meaning as the reference (0.8) |
+| [`tests/test_weather_agent_eval.py`](tests/test_weather_agent_eval.py) | [`weather_agent.evalset.json`](tests/fixtures/weather_agent_eval/weather_agent.evalset.json) (2) | `tool_trajectory_avg_score`, IN_ORDER (1.0); `rubric_based_final_response_quality_v1`, LLM judge (0.6) |
+
+- **Trajectory:** the expected tool calls must happen in this order, with their arguments;
+  extra calls (e.g. `okf_search`) are allowed.
+- **Rubrics:** an LLM judge checks the answer against the case's rubrics plus one rubric for all
+  cases (answer in German). The weather data is live, so the weather eval has no fixed
+  reference answer.
+- **ROUGE-1** measures word overlap only. A good paraphrase often scores 0.3–0.5, and wrong
+  facts in similar words go unnoticed. Read it as a trend; the semantic match covers facts.
+- The weather sub-agent is evaluated on its own: this way the MCP call
+  `get_current_swiss_weather` and its `place` argument can be compared exactly.
+
+**Offline checks.** Every normal pytest run checks, without LLM calls, that each eval set parses
+and names only tools and parameters the agent has, and that the ROUGE and semantic sets have
+reference answers.
+
+**Running the evals.** They make **real LLM calls, which cost money** (per case 1–4 agent calls
+plus 3 judge samples), and the weather eval calls the weather API. They are skipped unless
+`RUN_SUMMARYZER_EVAL=1` is set. They need the usual Vertex AI settings in `.env` (ADC); the judge
+uses `DEFAULT_LLM_MODEL`, so it runs in the same region.
+
+```powershell
+$env:RUN_SUMMARYZER_EVAL="1"
+& .\.venv\Scripts\python.exe -m pytest tests\test_summaryzer_adk_eval.py tests\test_summaryzer_rouge_match_eval.py tests\test_summaryzer_semantic_match_eval.py tests\test_weather_agent_eval.py -v --no-cov
+```
+
+The evaluation tools are part of the `dev` dependency group (`google-adk[eval]`) and are not in the
+Cloud Run image: evals run locally only.
 
 ## 7. Working with Claude Code
 

@@ -91,7 +91,18 @@ gcloud artifacts repositories create agentic-ai-engineering-hs-2026 \
 
 `europe` is Artifact Registry's EU multi-region (image host `europe-docker.pkg.dev`). Artifact Registry does not accept `eu`, and Cloud Run accepts no multi-region at all; that is why `deploy/cloudbuild.yaml` has two substitutions: `_AR_LOCATION: europe` for the images and `_RUN_REGION: europe-west3` for Cloud Run.
 
-**3. Point `deploy/service.yaml` at your bucket:**
+**3. Create the EU bucket for the Cloud Build source upload:**
+
+```bash
+gcloud storage buckets create gs://<PROJECT_ID>-cloudbuild-eu \
+  --project=<PROJECT_ID> \
+  --location=europe-west3 \
+  --uniform-bucket-level-access
+```
+
+`gcloud builds submit` uploads the source to this bucket (`--gcs-source-staging-dir`, see [1.4](#14-deploy-with-cloud-build-recommended)). Without that flag gcloud creates `gs://<PROJECT_ID>_cloudbuild` in the US and stores the upload there.
+
+**4. Point `deploy/service.yaml` at your bucket:**
 
 Set `GOOGLE_CLOUD_STORAGE_BUCKET` in `deploy/service.yaml` to the bucket you created in the [main README](../README.md#24-create-a-cloud-storage-bucket). `ARTIFACT_BUCKET` defaults to `<PROJECT_ID>-agent-artifacts` (`scripts/setup_artifact_bucket.sh`).
 
@@ -102,7 +113,8 @@ View traces in **Cloud Console → Trace → Trace explorer**. To enable telemet
 From the project root:
 
 ```bash
-gcloud builds submit --region=europe-west3 --config deploy/cloudbuild.yaml .
+gcloud builds submit --region=europe-west3 --config deploy/cloudbuild.yaml \
+  --gcs-source-staging-dir=gs://<PROJECT_ID>-cloudbuild-eu/source .
 ```
 
 Add `--async` to return immediately; then follow the build with `gcloud builds describe <BUILD_ID> --region=europe-west3` or in the Console link gcloud prints.
@@ -113,9 +125,9 @@ Cloud Build runs in Google Cloud, so you don't need Docker locally. The pipeline
 2. Pushes both tags to Artifact Registry: `europe-docker.pkg.dev/<PROJECT_ID>/agentic-ai-engineering-hs-2026/agentic-ai-engineering-hs-2026`
 3. Fills in the project ID in `deploy/service.yaml`, replaces its `image:` line with the image of this build (build ID tag), and deploys a new Cloud Run revision in `europe-west3`
 
-The service stays **private** (IAM authentication); see [1.6](#16-public-access) to open it.
+The pipeline does not change who may call the service. A new service is **private** (IAM authentication); public access is an IAM binding you set once by hand and that stays across deploys, see [1.6](#16-public-access).
 
-`gcloud builds submit` uploads your local files, including uncommitted changes. Files listed in `.gitignore`, such as `.env` and `.venv`, are not uploaded. Cloud Build stores the upload in the bucket `gs://<PROJECT_ID>_cloudbuild`, which it creates on the first build.
+`gcloud builds submit` uploads your local files, including uncommitted changes. Files listed in `.gitignore`, such as `.env` and `.venv`, are not uploaded. Cloud Build stores the upload in `gs://<PROJECT_ID>-cloudbuild-eu/source` (bucket from [1.3](#13-one-time-setup), step 3). If you leave out `--gcs-source-staging-dir`, gcloud instead creates the bucket `gs://<PROJECT_ID>_cloudbuild` in the US on the first build and uploads there.
 
 ### 1.5 Deploy manually (step by step)
 
@@ -145,7 +157,7 @@ gcloud run services replace /tmp/service.yaml --region europe-west3
 
 ### 1.6 Public access
 
-Cloud Run requires IAM authentication by default: the URL answers **403 Forbidden** to everyone without a valid token. Neither Cloud Build nor `service.yaml` changes that, so the service is private after every deploy.
+Cloud Run requires IAM authentication by default: the URL answers **403 Forbidden** to everyone without a valid token. Neither Cloud Build nor `service.yaml` changes who may call the service: a new service is private, and a binding set below stays in place across deploys.
 
 To open the chat UI to everyone, grant `allUsers` the Cloud Run Invoker role once:
 
