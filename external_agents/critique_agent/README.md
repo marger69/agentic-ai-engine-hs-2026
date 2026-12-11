@@ -82,27 +82,35 @@ curl http://localhost:7860/.well-known/agent-card.json
 $env:CRITIQUE_API_KEY = "<same key>"; .venv\Scripts\python.exe test_client.py   # 1 LLM call
 ```
 
-## Why not Hugging Face
+## Hosting on Hugging Face
 
-The critique agent runs **locally in Docker** (`http://localhost:7860`), not on Hugging Face.
+The critique agent runs as the public Docker Space
+[`markusgerber/critique-agent`](https://huggingface.co/spaces/markusgerber/critique-agent)
+on the free `cpu-basic` hardware:
 
-Hugging Face was the original target, but since summer 2026 a Docker Space
-on the `cpu-basic` hardware can no longer be run for free on this account. The Space
-`markusgerber/critique-agent` exists and the code is pushed, but it stays `PAUSED`. A restart
-fails with:
+- Base URL: `https://markusgerber-critique-agent.hf.space`
+  (Agent Card: `/.well-known/agent-card.json`, RPC url in the card = this base URL)
+- Secrets `GOOGLE_API_KEY`, `CRITIQUE_API_KEY`; variables `GOOGLE_GENAI_USE_VERTEXAI=FALSE`,
+  `PUBLIC_URL=https://markusgerber-critique-agent.hf.space`
+- Calls without or with a wrong `X-API-Key` get `401`.
+- Verified on 2026-12-11: both end-to-end tests passed against the Space (see Open point 2).
 
+Check and wake it:
+
+```powershell
+hf spaces info markusgerber/critique-agent      # runtime.stage should be RUNNING
+hf spaces restart markusgerber/critique-agent   # if it is PAUSED or SLEEPING
+hf spaces logs markusgerber/critique-agent
 ```
-Quota exceeded for flavor cpu-basic (requested=1): current=0, limit=0
-```
 
-So the free quota for this account is zero. Running the Space would need paid hardware, and
-that is **deliberately not done** in this project. Docker locally gives the same image, the
-same A2A contract and the same `X-API-Key` protection at no cost. The only difference is that
-the agent is reachable from this machine only, which is all the main project needs.
+**Quota:** from 2026-12-05 the restart failed for a while with
+`Quota exceeded for flavor cpu-basic (requested=1): current=0, limit=0`, and the Space stayed
+`PAUSED`. On 2026-12-11 the same restart went through. If the error comes back, either
+choose paid hardware for the Space (`cpu-upgrade`, $0.03/h; set a short sleep time so idle
+time is not billed) or run the agent locally in Docker (see [Run locally](#run-locally)):
+same image, same A2A contract, same `X-API-Key` protection.
 
-The deployment steps below are kept for reference, for anyone who wants to pay for a Space.
-
-## Deploy to a Hugging Face Docker Space (not used, paid)
+## Deploy to a Hugging Face Docker Space
 
 The Space must be **public**: a private Space is only reachable with a Hugging Face token,
 which an A2A client would have to send in addition. The agent itself stays protected by `X-API-Key`.
@@ -153,8 +161,8 @@ End-to-end test (real LLM calls, opt-in):
 
 | # | Point | Status / workaround |
 |---|---|---|
-| 1 | Hugging Face Space does not start: `cpu-basic` quota of the account is 0 (paid only since summer 2026). Code is pushed (commit `63bf482`), Space is `PAUSED`. | DECIDED – no paid hardware; the agent runs locally in Docker (see [Why not Hugging Face](#why-not-hugging-face)). |
-| 2 | End-to-end tests (text + file upload, `tests/test_summary_review_e2e.py`, opt-in with `RUN_CRITIQUE_E2E=1`). | DONE against Docker (2026-12-05, both passed); not run against Hugging Face (see 1). |
+| 1 | Hugging Face Space did not start from 2026-12-05: `cpu-basic` quota of the account was 0. Code pushed (commit `63bf482`), Space `PAUSED`. | DONE – restart succeeded on 2026-12-11; secrets and variables set; Space `RUNNING` on `cpu-basic` (see [Hosting on Hugging Face](#hosting-on-hugging-face)). |
+| 2 | End-to-end tests (text + file upload, `tests/test_summary_review_e2e.py`, opt-in with `RUN_CRITIQUE_E2E=1`). | DONE against Docker (2026-12-05) and against Hugging Face (2026-12-11, both passed; Space log shows the two `POST /` with Gemini calls). |
 | 3 | `temperature=0` with `gemini-3.5-flash` (Gemini API). | DONE – accepted by the API in the end-to-end run (HTTP 200, no warning). |
 | 4 | `to_a2a` ignores its `security_schemes` argument when an own `AgentCard` is passed. | WORKAROUND – scheme set directly in the `AgentCard`; enforced by the middleware only. |
 | 5 | `to_a2a` has no parameter for card `version` or skill `examples`. | WORKAROUND – own `AgentCard`. |

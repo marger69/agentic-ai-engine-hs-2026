@@ -230,8 +230,13 @@ The application will be available at **http://localhost:8000**. The chat interfa
 
 When you open the chat, the **greeting agent** welcomes you. It is the default agent: a teaching assistant for this lecture. Ask it for help with setting up and running the project, or for resources to prepare for the upcoming sessions.
 
-The agent **Summarizer + Critique (A2A)** also needs the critique agent, which runs **locally in
-Docker** on port 7860 (`CRITIQUE_AGENT_URL=http://localhost:7860`). Start Docker Desktop, then:
+The agent **Summarizer + Critique (A2A)** also needs the critique agent. It runs as a
+**Hugging Face Docker Space** (`CRITIQUE_AGENT_URL=https://markusgerber-critique-agent.hf.space`,
+`CRITIQUE_API_KEY` = the Space's secret); see
+[external_agents/critique_agent/README.md](external_agents/critique_agent/README.md#hosting-on-hugging-face).
+
+To run it **locally in Docker** instead (port 7860, `CRITIQUE_AGENT_URL=http://localhost:7860`),
+start Docker Desktop, then:
 
 ```powershell
 cd external_agents\critique_agent
@@ -239,9 +244,7 @@ docker build -t critique-agent:local .
 docker run -d --name critique-agent -p 7860:7860 --env-file .env critique-agent:local
 ```
 
-Without it, that agent shows its summaries as "nicht evaluiert". The critique agent is
-deliberately **not hosted on Hugging Face**; see
-[external_agents/critique_agent/README.md](external_agents/critique_agent/README.md#why-not-hugging-face).
+If the critique agent cannot be reached, that agent shows its summaries as "nicht evaluiert".
 
 ### System architecture — IMPLEMENTED
 
