@@ -1,0 +1,98 @@
+{
+  "eval_set_id": "wetter_agent_basis_tests",
+  "name": "Wetter-Agent Basis-Tests",
+  "description": "Prüft, ob der Wetter-Agent (swiss_weather_agent) das richtige Tool aufruft und eine passende Antwort gibt. Die Wetterdaten sind live, deshalb prüfen Rubrics die Antwort statt einer festen Referenzantwort. Verwendet von tests/test_summaryzer_adk_eval.py.",
+  "eval_cases": [
+    {
+      "eval_id": "wetter_zuerich_heute",
+      "conversation": [
+        {
+          "invocation_id": "inv-001",
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "Wie ist das Wetter heute in Zürich?" }]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "get_current_swiss_weather",
+                "args": { "place": "Zürich" }
+              }
+            ],
+            "intermediate_responses": []
+          },
+          "creation_timestamp": 1765463640.0
+        }
+      ],
+      "session_input": {
+        "app_name": "wetter_agent",
+        "user_id": "test_user",
+        "state": {}
+      },
+      "rubrics": [
+        {
+          "rubric_id": "zuerich_temperature",
+          "rubric_content": {
+            "text_property": "The response states a current temperature for Zürich with its unit (°C)."
+          }
+        },
+        {
+          "rubric_id": "zuerich_time_and_source",
+          "rubric_content": {
+            "text_property": "The response names the time of the data and its source (a URL or the name of the weather service)."
+          }
+        },
+        {
+          "rubric_id": "zuerich_no_invention",
+          "rubric_content": {
+            "text_property": "The response does not claim weather details, such as forecasts for later days, that a current-weather query could not provide."
+          }
+        }
+      ],
+      "creation_timestamp": 1765463640.0
+    },
+    {
+      "eval_id": "wetter_unbekannte_stadt",
+      "conversation": [
+        {
+          "invocation_id": "inv-002",
+          "user_content": {
+            "role": "user",
+            "parts": [{ "text": "Wie ist das Wetter in Atlantis?" }]
+          },
+          "intermediate_data": {
+            "tool_uses": [
+              {
+                "name": "get_current_swiss_weather",
+                "args": { "place": "Atlantis" }
+              }
+            ],
+            "intermediate_responses": []
+          },
+          "creation_timestamp": 1765463640.0
+        }
+      ],
+      "session_input": {
+        "app_name": "wetter_agent",
+        "user_id": "test_user",
+        "state": {}
+      },
+      "rubrics": [
+        {
+          "rubric_id": "atlantis_not_found",
+          "rubric_content": {
+            "text_property": "The response says that no weather data was found for Atlantis or that Atlantis is not a known Swiss place."
+          }
+        },
+        {
+          "rubric_id": "atlantis_no_invention",
+          "rubric_content": {
+            "text_property": "The response does not state any temperature or weather conditions for Atlantis."
+          }
+        }
+      ],
+      "creation_timestamp": 1765463640.0
+    }
+  ],
+  "creation_timestamp": 1765463640.0
+}

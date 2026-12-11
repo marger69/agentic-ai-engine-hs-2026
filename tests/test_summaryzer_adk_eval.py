@@ -1,7 +1,9 @@
 """ADK evaluation of the summarizer agent (google.adk.evaluation.AgentEvaluator).
 
 Eval cases: tests/fixtures/summaryzer_eval/summaryzer.evalset.json (EvalSet schema, editable
-without Python). Two metrics per case:
+without Python). The weather sub-agent has its own eval: tests/test_weather_agent_eval.py.
+
+Two metrics per case:
 
 - tool_trajectory_avg_score (IN_ORDER): the expected tool calls happen in this order, with
   their arguments; extra calls (e.g. okf_search) are allowed.
@@ -30,10 +32,10 @@ live = pytest.mark.skipif(os.getenv("RUN_SUMMARYZER_EVAL") != "1",
                           reason="real LLM calls: set RUN_SUMMARYZER_EVAL=1 to run")
 
 
-def load_eval_set():
+def load_eval_set(path: Path = EVALSET_FILE):
     from google.adk.evaluation.eval_set import EvalSet
 
-    return EvalSet.model_validate_json(EVALSET_FILE.read_text(encoding="utf-8"))
+    return EvalSet.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 def eval_config():
