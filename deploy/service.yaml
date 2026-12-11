@@ -1,17 +1,27 @@
 # =============================================================================
 # Cloud Run service definition (Knative Serving v1 schema).
 #
-# Deploy with:
-#   gcloud run services replace deploy/service.yaml --region europe-west3
+# This file is a template: PROJECT_ID (service account, image, variables) and
+# the image line must be filled in before deploying, so it cannot be passed to
+# `gcloud run services replace` as is.
 #
-# Cloud Build does this automatically via deploy/cloudbuild.yaml (it rewrites
-# the PROJECT_ID placeholder and replaces the image line with the image of the
-# build, tagged with the immutable BUILD_ID).
+# Deploy with Cloud Build (fills in both, see deploy/README.md, section 1.4):
+#   gcloud builds submit --region=europe-west3 --config deploy/cloudbuild.yaml \
+#     --gcs-source-staging-dir=gs://<PROJECT_ID>-cloudbuild-eu/source .
 #
-# The service is private: Cloud Run requires IAM authentication. Open it with
+# Manually: fill in PROJECT_ID and the container image with sed into a copy,
+# then `gcloud run services replace` the copy (exact commands: deploy/README.md,
+# section 1.5).
+#
+# Access is not part of this file (IAM binding, kept across deploys; Cloud
+# Build does not change it). The service is currently public: allUsers has
+# roles/run.invoker, so the URL opens without login and the app itself has no
+# login. To make it private again:
+#   gcloud run services remove-iam-policy-binding agentic-ai-engineering \
+#     --region=europe-west3 --member=allUsers --role=roles/run.invoker
+# Private, it opens via
 #   gcloud run services proxy agentic-ai-engineering --region europe-west3 --port 8080
-# Public access (allUsers → roles/run.invoker) is not part of this file and is
-# not granted by Cloud Build; see deploy/README.md, section 1.6.
+# See deploy/README.md, sections 1.6 and 1.7.
 # =============================================================================
 
 apiVersion: serving.knative.dev/v1
