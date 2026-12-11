@@ -300,7 +300,8 @@ Where data lives and how long it survives:
 RAG Engine is in `us-central1`, because its Serverless mode exists only there (see
 [Vertex AI RAG Engine](#vertex-ai-rag-engine--implemented)); the Google-managed audit logs are
 `global`; the trace storage is in `us` until it is reprovisioned. Full table:
-[deploy/README.md](deploy/README.md#11-architecture).
+[deploy/README.md](deploy/README.md#11-architecture). Logging, metrics, tracing and audit logs
+of the Cloud Run deployment, investigated with real data: [docs/observability.md](docs/observability.md).
 
 Details: [State and session](#state-and-session--implemented),
 [Memory Bank](#memory-bank-long-term-memory--implemented),

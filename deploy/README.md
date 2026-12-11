@@ -106,7 +106,7 @@ gcloud storage buckets create gs://<PROJECT_ID>-cloudbuild-eu \
 
 Set `GOOGLE_CLOUD_STORAGE_BUCKET` in `deploy/service.yaml` to the bucket you created in the [main README](../README.md#24-create-a-cloud-storage-bucket). `ARTIFACT_BUCKET` defaults to `<PROJECT_ID>-agent-artifacts` (`scripts/setup_artifact_bucket.sh`).
 
-View traces in **Cloud Console → Trace → Trace explorer**. To enable telemetry locally, set `OTEL_ENABLED=true` (requires `gcloud auth application-default login`). To keep only 10 % of traces, set `OTEL_TRACES_SAMPLER_RATIO=0.1`.
+View traces in **Cloud Console → Trace → Trace explorer**. What the project records in Cloud Logging, Monitoring, Trace and the Audit Logs, with findings: [docs/observability.md](../docs/observability.md). To enable telemetry locally, set `OTEL_ENABLED=true` (requires `gcloud auth application-default login`). To keep only 10 % of traces, set `OTEL_TRACES_SAMPLER_RATIO=0.1`.
 
 ### 1.4 Deploy with Cloud Build (recommended)
 
